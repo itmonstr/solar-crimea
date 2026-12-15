@@ -62,18 +62,25 @@ function trackLeadRate(string $directory, array $settings, array $server, string
         $state = ['accepted' => [], 'blocked_until' => 0, 'thresholds' => []];
         if (is_file($path)) {
             $saved = file_get_contents($path);
-            $state = json_decode($saved === false ? '' : $saved, true, 512, JSON_THROW_ON_ERROR);
+            $state = json_decode($saved === false ? '' : $saved, true);
+            if (!is_array($state)) {
+                throw new RuntimeException('Invalid rate limit state');
+            }
         }
         $longestWindow = max(array_keys($windows));
         $accepted = array_values(array_filter(
             $state['accepted'],
-            static fn ($at) => $at > $now - $longestWindow
+            static function ($at) use ($now, $longestWindow) {
+                return $at > $now - $longestWindow;
+            }
         ));
         $activeBlock = $mode === 'enforce' && $state['blocked_until'] > $now;
         $thresholds = $activeBlock ? $state['thresholds'] : [];
         if (!$activeBlock) {
             foreach ($windows as $seconds => $limit) {
-                $count = count(array_filter($accepted, static fn ($at) => $at > $now - $seconds));
+                $count = count(array_filter($accepted, static function ($at) use ($now, $seconds) {
+                    return $at > $now - $seconds;
+                }));
                 if ($count >= $limit) {
                     $thresholds[] = ['window_seconds' => $seconds, 'accepted_limit' => $limit];
                 }
@@ -102,12 +109,16 @@ function trackLeadRate(string $directory, array $settings, array $server, string
                 'thresholds' => $blocked ? $thresholds : [],
             ];
             $temporary = $path . '.new';
-            $encoded = json_encode($state, JSON_THROW_ON_ERROR);
-            if (file_put_contents($temporary, $encoded) !== strlen($encoded) || !rename($temporary, $path)) {
+            $encoded = json_encode($state);
+            if ($encoded === false || file_put_contents($temporary, $encoded) !== strlen($encoded) || !rename($temporary, $path)) {
                 throw new RuntimeException('Could not save rate limit state');
             }
         }
-        $line = json_encode($event, JSON_THROW_ON_ERROR) . "\n";
+        $encodedEvent = json_encode($event);
+        if ($encodedEvent === false) {
+            throw new RuntimeException('Could not encode rate limit event');
+        }
+        $line = $encodedEvent . "\n";
         $journal = $directory . '/events-' . gmdate('Y-m-d', (int) $now) . '.ndjson';
         if (file_put_contents($journal, $line, FILE_APPEND | LOCK_EX) !== strlen($line)) {
             throw new RuntimeException('Could not write rate limit journal');

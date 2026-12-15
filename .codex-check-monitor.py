@@ -4,6 +4,7 @@ from urllib.request import Request, urlopen
 import os
 import secrets
 import json
+from pathlib import Path
 
 probe = 'lead-check-' + secrets.token_hex(16) + '.php'
 token = secrets.token_hex(24)
@@ -33,12 +34,18 @@ with FTP_TLS(timeout=14) as ftp:
     ftp.connect(os.environ['FTP_HOST'], 21)
     ftp.login(os.environ['FTP_USER'], os.environ['FTP_PASSWORD'])
     ftp.prot_p()
+    helper = '/public_html/api/lead-rate-limit.php'
+    staged = helper + '.deploy-' + secrets.token_hex(8)
+    ftp.storbinary('STOR ' + staged, BytesIO(Path('api/lead-rate-limit.php').read_bytes()))
+    ftp.rename(staged, helper)
     path = '/public_html/api/' + probe
     ftp.storbinary('STOR ' + path, BytesIO(php.encode()))
     try:
         request = Request('https://sundem.ru/api/' + probe, headers={'X-Check-Token': token})
         with urlopen(request, timeout=15) as result:
-            print(json.load(result))
+            diagnostic = json.load(result)
+            print(diagnostic)
+            assert diagnostic.get('diagnostic_tracked') is True
         try:
             for name in ftp.nlst('/private/lead-rate-limit'):
                 if 'events-' in name:
