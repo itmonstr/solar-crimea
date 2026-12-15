@@ -1,0 +1,25 @@
+name: Deploy lead monitoring
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Test PHP handler
+        run: |
+          php -l api/lead.php
+          php -l api/lead-rate-limit.php
+          python scripts/test_lead_rate_limit.py
+      - name: Deploy over FTPS
+        env:
+          FTP_HOST: ${{ secrets.LEADS_FTP_HOST }}
+          FTP_USER: ${{ secrets.LEADS_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.LEADS_FTP_PASSWORD }}
+        run: |
+          git show HEAD^:api/lead.php > .codex-rate-baseline.php
+          python .codex-rate-deploy.py

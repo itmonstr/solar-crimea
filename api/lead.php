@@ -67,13 +67,25 @@ if ($isCalculatorResult) {
     respond(422, ['ok' => false, 'message' => 'Проверьте имя и номер телефона.']);
 }
 
-$rateKey = hash('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
-$rateFile = sys_get_temp_dir() . '/sundem-lead-' . $rateKey;
-$lastRequest = is_file($rateFile) ? (int) file_get_contents($rateFile) : 0;
-if ($lastRequest > 0 && time() - $lastRequest < 20) {
-    respond(429, ['ok' => false, 'message' => 'Заявка уже отправлена. Подождите немного.']);
+$privateDir = dirname($configPath);
+$rateSettings = [];
+try {
+    $rateSettings = require $privateDir . '/lead-rate-limit-config.php';
+    require_once __DIR__ . '/lead-rate-limit.php';
+    $form = $isCalculatorResult ? 'calculator_email'
+        : ($context === 'Заявка на расчёт стоимости' ? 'contact'
+            : ($emailOnly ? 'calculator_order' : 'order_or_consultation'));
+    $rate = trackLeadRate($privateDir . '/lead-rate-limit', $rateSettings, $_SERVER, $form);
+    if ($rate['blocked']) {
+        header('Retry-After: ' . $rate['retry_after']);
+        respond(429, ['ok' => false, 'message' => 'С этого подключения отправлено слишком много заявок. Попробуйте позже или позвоните нам.']);
+    }
+} catch (Throwable $error) {
+    error_log('Lead rate limit unavailable: ' . $error->getMessage());
+    if (($rateSettings['mode'] ?? 'monitor') === 'enforce') {
+        respond(503, ['ok' => false, 'message' => 'Отправка временно недоступна. Попробуйте позже или позвоните нам.']);
+    }
 }
-@file_put_contents($rateFile, (string) time(), LOCK_EX);
 
 $createdAt = date('d.m.Y H:i:s');
 $lines = [
@@ -99,7 +111,6 @@ if ($page !== '') {
 }
 $message = implode("\n", $lines);
 
-$privateDir = dirname($configPath);
 flushPending($config, $privateDir);
 $emailSent = sendEmail($config, $message, $name, $phone);
 $maxSent = true;
