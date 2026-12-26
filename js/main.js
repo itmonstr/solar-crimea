@@ -370,11 +370,12 @@ async function initCatalog() {
   const container = document.getElementById('catCardsContainer');
   if (!container) return;
   const catalogueOrigin = location.hostname.endsWith('github.io') ? 'https://sundem.ru/' : document.baseURI;
+  const categoryNames = { panels: 'Солнечные панели', inverters: 'Гибридные инверторы', batteries: 'Аккумуляторы', pecron: 'Портативные станции' };
   try {
-    const response = await fetch(new URL('api/catalog.php', catalogueOrigin), { cache: 'no-store' });
+    const response = await fetch(new URL('api/catalog.php?view=storefront', catalogueOrigin), { cache: 'no-store' });
     if (!response.ok) throw new Error('Catalog unavailable');
-    const products = await response.json();
-    if (!Array.isArray(products) || !products.every(item => item && typeof item.name === 'string')) {
+    const { products, categories } = await response.json();
+    if (!categories || !Array.isArray(products) || !products.every(item => item && typeof item.name === 'string')) {
       throw new Error('Invalid catalog');
     }
     const rows = products.map(item => {
@@ -395,12 +396,20 @@ async function initCatalog() {
       card.querySelector('button').addEventListener('click', () => openLeadModal(`Заказ: ${item.name}`));
       return card;
     });
-    if (!rows.length) {
-      const empty = document.createElement('p');
-      empty.textContent = 'Товары скоро появятся.';
-      rows.push(empty);
-    }
     container.replaceChildren(...rows);
+    const tabs = container.parentElement.querySelector('.catalog-tabs');
+    if (tabs) {
+      const buttons = [['all', 'Все'], ...Object.entries(categories)].map(([key, title]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = key === 'all' ? 'catalog-tab active' : 'catalog-tab';
+        button.dataset.tab = key;
+        button.textContent = title;
+        return button;
+      });
+      tabs.replaceChildren(...buttons);
+    }
+    Object.assign(categoryNames, categories);
   } catch {
     // The static catalogue stays available if the server cannot be reached.
   }
@@ -426,7 +435,6 @@ async function initCatalog() {
     ['Dyness 5.12', 'Аккумуляторный блок 5,12 кВт·ч, 100 А·ч. Сохраняет дневную генерацию для вечернего потребления и резерва.'],
     ['Dyness 16.076', 'Аккумуляторный блок 16,076 кВт·ч, 314 А·ч для системы с большим запасом автономной энергии.']
   ];
-  const categoryNames = { panels: 'Солнечные панели', inverters: 'Гибридные инверторы', batteries: 'Аккумуляторы', pecron: 'Портативные станции' };
 
   const detail = document.createElement('div');
   detail.className = 'product-detail-modal';
@@ -470,16 +478,24 @@ async function initCatalog() {
     img?.addEventListener('click', showDetail);
   });
 
+  const emptyFilter = document.createElement('p');
+  emptyFilter.hidden = cards.length > 0;
+  emptyFilter.textContent = 'В этой категории пока нет товаров.';
+  container.appendChild(emptyFilter);
   tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       tabBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const tab = btn.getAttribute('data-tab');
 
+      let matches = 0;
       cards.forEach(card => {
         const group = card.getAttribute('data-group');
-        card.style.display = (tab === 'all' || group === tab) ? 'grid' : 'none';
+        const visible = tab === 'all' || group === tab;
+        card.style.display = visible ? 'grid' : 'none';
+        if (visible) matches++;
       });
+      emptyFilter.hidden = matches > 0;
     });
   });
 }

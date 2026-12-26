@@ -92,6 +92,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: /admin/', true, 303);
             exit;
         }
+        if ($action === 'add_category' && $signedIn) {
+            $name = preg_replace('/\s+/u', ' ', adminField('category_name', 45));
+            catalogAddGroup($name);
+            header('Location: /admin/?categories=1&saved=1', true, 303);
+            exit;
+        }
         if ($action === 'save' && $signedIn) {
             $id = adminField('id', 64, false);
             $item = [
@@ -138,6 +144,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 $items = $signedIn ? catalogRead() : [];
+$groups = $signedIn ? catalogGroups() : [];
+$showCategories = isset($_GET['categories']);
+$groupFilter = is_string($_GET['group'] ?? null) && isset($groups[$_GET['group']]) ? $_GET['group'] : '';
+$filteredItems = array_filter($items, static function (array $item) use ($groupFilter): bool {
+    return $groupFilter === '' || $item['group'] === $groupFilter;
+});
 $byId = array_column($items, null, 'id');
 $editId = is_string($_GET['edit'] ?? null) ? $_GET['edit'] : null;
 $edit = $editId === 'new' ? ['id'=>'','name'=>'','model'=>'','price'=>'','group'=>'panels','description'=>'','image'=>'','visible'=>true]
@@ -157,7 +169,7 @@ if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Каталог · ДЭМ</title>
-  <link rel="stylesheet" href="/admin/admin.css">
+  <link rel="stylesheet" href="/admin/admin.css?v=2">
 </head>
 <body>
 <main class="<?= $signedIn ? '' : 'login' ?>">
@@ -174,8 +186,22 @@ if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
       <button name="action" value="login">Войти</button>
     </form>
   <?php else: ?>
-    <nav><a href="/admin/">Все товары</a><a href="/admin/?edit=new">Добавить товар</a><a href="/#catalog">Открыть витрину</a></nav>
-    <?php if ($edit !== null): ?>
+    <nav class="toolbar" aria-label="Каталог">
+      <a href="/admin/">Все товары</a><a href="/admin/?categories=1">Категории</a>
+      <a href="/#catalog">Открыть витрину</a><a class="button" href="/admin/?edit=new">+ Добавить товар</a>
+    </nav>
+    <?php if ($showCategories): ?>
+      <form method="post" class="panel">
+        <h2>Категории витрины</h2>
+        <?php if (isset($_GET['saved']) && $error === ''): ?><p class="notice" role="status">Категория добавлена.</p><?php endif; ?>
+        <div class="filters"><?php foreach ($groups as $key => $label): ?>
+          <a href="/admin/?group=<?= h($key) ?>"><?= h($label) ?></a>
+        <?php endforeach; ?></div>
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+        <label>Название новой категории<input name="category_name" maxlength="45" placeholder="Например, Зарядные устройства" required></label>
+        <button name="action" value="add_category">Добавить категорию</button>
+      </form>
+    <?php elseif ($edit !== null): ?>
       <form method="post" enctype="multipart/form-data" class="panel">
         <?php if (isset($_GET['saved']) && $error === ''): ?><p class="notice" role="status">Изменения сохранены.</p><?php endif; ?>
         <h2><?= $edit['id'] === '' ? 'Новый товар' : 'Редактировать товар' ?></h2>
@@ -186,7 +212,7 @@ if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
         <label>Модель или характеристики<input name="model" maxlength="160" value="<?= h($edit['model']) ?>"></label>
         <div class="grid">
           <label>Цена<input name="price" maxlength="50" value="<?= h($edit['price']) ?>" placeholder="16 380 ₽ или По запросу" required></label>
-          <label>Категория<select name="group"><?php foreach (catalogGroups() as $key => $label): ?>
+          <label>Категория<select name="group"><?php foreach ($groups as $key => $label): ?>
             <option value="<?= h($key) ?>" <?= $edit['group'] === $key ? 'selected' : '' ?>><?= h($label) ?></option>
           <?php endforeach; ?></select></label>
         </div>
@@ -197,9 +223,26 @@ if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
         <button name="action" value="save">Сохранить товар</button>
       </form>
     <?php else: ?>
-      <ul class="items"><?php foreach ($items as $item): ?>
-        <li><div><strong><?= h($item['name']) ?></strong><span><?= h($item['price']) ?> · <?= $item['visible'] ? 'На сайте' : 'Скрыт' ?></span></div>
-          <a href="/admin/?edit=<?= h(rawurlencode($item['id'])) ?>">Изменить</a></li>
+      <nav class="filters" aria-label="Фильтр по категориям">
+        <a href="/admin/" <?= $groupFilter === '' ? 'aria-current="page"' : '' ?>>Все</a>
+        <?php foreach ($groups as $key => $label): ?>
+          <a href="/admin/?group=<?= h($key) ?>" <?= $groupFilter === $key ? 'aria-current="page"' : '' ?>><?= h($label) ?></a>
+        <?php endforeach; ?>
+      </nav>
+      <?php if ($filteredItems === []): ?><p>В этой категории пока нет товаров.</p><?php endif; ?>
+      <ul class="items"><?php foreach ($filteredItems as $item): ?>
+        <li class="catalog-card">
+          <a class="card-photo" href="/admin/?edit=<?= h($item['id']) ?>" aria-label="<?= h('Изменить ' . $item['name']) ?>">
+            <img src="/<?= h($item['image'] !== '' ? $item['image'] : 'assets/logo-mark.svg') ?>" alt="" loading="lazy">
+          </a>
+          <div class="card-content">
+            <span class="card-category"><?= h($groups[$item['group']] ?? 'Оборудование') ?></span>
+            <h2><?= h($item['name']) ?></h2>
+            <?php if ($item['model'] !== ''): ?><p><?= h($item['model']) ?></p><?php endif; ?>
+            <div class="card-meta"><strong><?= h($item['price']) ?></strong><span class="visibility <?= $item['visible'] ? '' : 'hidden-product' ?>"><?= $item['visible'] ? 'На сайте' : 'Скрыт' ?></span></div>
+            <a class="button outline" href="/admin/?edit=<?= h($item['id']) ?>">Редактировать</a>
+          </div>
+        </li>
       <?php endforeach; ?></ul>
     <?php endif; ?>
   <?php endif; ?>

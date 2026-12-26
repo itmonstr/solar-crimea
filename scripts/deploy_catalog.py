@@ -52,7 +52,7 @@ with ftplib.FTP_TLS(timeout=18) as ftp:
             if path != 'test/index.html' or not str(error).startswith('550'):
                 raise
             continue
-        pages[path], count = pattern.subn(b'js/main.js?v=catalog-admin-1', page)
+        pages[path], count = pattern.subn(b'js/main.js?v=catalog-admin-2', page)
         assert count == 1
     existing = {name.rsplit('/', 1)[-1] for name in ftp.nlst('/private')}
     if 'catalog-admin.hash' not in existing:

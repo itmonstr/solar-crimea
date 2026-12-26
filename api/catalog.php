@@ -29,9 +29,11 @@ if (isset($_GET['image'])) {
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 try {
-    echo json_encode(array_values(array_filter(catalogRead(), static function (array $item): bool {
+    $items = array_values(array_filter(catalogRead(), static function (array $item): bool {
         return $item['visible'];
-    })), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }));
+    $data = ($_GET['view'] ?? '') === 'storefront' ? ['categories' => catalogGroups(), 'products' => $items] : $items;
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (RuntimeException $error) {
     http_response_code(503);
     echo '{"error":"catalog unavailable"}';

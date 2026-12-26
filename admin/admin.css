@@ -20,7 +20,26 @@ a { color: #80422b; text-underline-offset: .2em; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; }
 .checkbox { display: flex; align-items: center; }
 .preview { width: 120px; height: 100px; object-fit: contain; }
-.items { list-style: none; padding: 0; display: grid; gap: .6rem; }
-.items span, small { display: block; color: #625a54; font-weight: normal; }
+.toolbar .button { margin-left: auto; }
+.button { display: inline-block; padding: .6rem .85rem; border: 1px solid #95482b; border-radius: 6px; background: #95482b; color: white; text-decoration: none; text-align: center; font-weight: 650; }
+.button.outline { color: #80422b; background: transparent; }
+.button:hover { filter: brightness(.9); }
+.filters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.filters a { padding: .38rem .72rem; border: 1px solid #dcd7d0; border-radius: 20px; background: white; text-decoration: none; }
+.filters a[aria-current] { color: white; background: #95482b; border-color: #95482b; }
+.items { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 1rem; }
+.catalog-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; overflow: hidden; }
+.card-photo { display: block; height: 155px; padding: 14px; background: #faf8f4; border-bottom: 1px solid #e8e4de; }
+.card-photo img { width: 100%; height: 100%; object-fit: contain; }
+.card-content { display: grid; gap: .6rem; flex: 1; padding: 1rem; align-content: start; grid-template-rows: auto auto 1fr auto auto; }
+.card-content h2 { font-size: 1.06rem; overflow-wrap: anywhere; }
+.card-content p { margin: 0; color: #625a54; font-size: .88rem; overflow-wrap: anywhere; }
+.card-category { font-size: .77rem; color: #80422b; }
+.card-meta { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; grid-row: 4; }
+.card-content .button { grid-row: 5; margin-top: .2rem; }
+.visibility { font-size: .73rem; border-radius: 15px; padding: .2rem .5rem; color: #235131; background: #e2eee3; }
+.hidden-product { color: #625a54; background: #eeeae4; }
+small { display: block; color: #625a54; font-weight: normal; }
 .notice { margin: 0; padding: .65rem; background: #e2eee3; border-radius: 6px; }
 .error { background: #f6e1d9; margin-bottom: 1rem; }
+@media (max-width: 500px) { .toolbar .button { margin-left: 0; } }

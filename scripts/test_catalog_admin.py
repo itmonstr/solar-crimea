@@ -88,6 +88,16 @@ with tempfile.TemporaryDirectory() as temp:
                 'csrf': token(page, 'csrf'), 'action': 'login', 'password': password}, cookie)
             assert status == 303
             cookie = headers['Set-Cookie'].split(';')[0]
+            _, _, panel = request('/admin/', cookie=cookie)
+            assert panel.count('class="catalog-card"') == 11
+            _, _, category_form = request('/admin/?categories=1', cookie=cookie)
+            category_fields = {'action': 'add_category', 'csrf': token(category_form, 'csrf'),
+                               'category_name': 'Зарядные устройства'}
+            assert request('/admin/?categories=1', category_fields, cookie)[0] == 303
+            assert request('/admin/?categories=1', category_fields, cookie)[0] != 303
+            storefront = json.loads(request('/api/catalog.php?view=storefront')[2])
+            category = next(key for key, name in storefront['categories'].items() if name == 'Зарядные устройства')
+            assert len(storefront['products']) == 11
             first = catalogue()[0]
             target = '/admin/?edit=' + first['id']
             status, _, page = request(target, cookie=cookie)
@@ -105,14 +115,17 @@ with tempfile.TemporaryDirectory() as temp:
             assert request(target, fields, cookie)[0] == 303
             assert len(catalogue()) == 10
             _, _, page = request('/admin/?edit=new', cookie=cookie)
-            fields.update(id='', name='Test product', visible='on', revision=token(page, 'revision'))
+            assert f'value="{category}"' in page
+            fields.update(id='', name='Test product', visible='on', group=category, revision=token(page, 'revision'))
             png = b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0i8AAAAASUVORK5CYII=')
             assert request('/admin/?edit=new', fields, cookie, photo=png)[0] == 303
             added = catalogue()[-1]
-            assert added['name'] == 'Test product'
+            assert added['name'] == 'Test product' and added['group'] == category
+            _, _, filtered = request('/admin/?group=' + category, cookie=cookie)
+            assert filtered.count('class="catalog-card"') == 1 and added['name'] in filtered
             assert request('/' + added['image'])[2] == png
             assert request('/api/catalog.php?image=../catalog-admin.hash')[0] == 404
-            print('PASS: login, CSRF, initial catalog, edit, publish, hide, add, photo, stale revision')
+            print('PASS: login, CSRF, cards, categories, filtering, edit, publish, hide, add, photo, stale revision')
         finally:
             server.terminate()
             server.wait(timeout=5)

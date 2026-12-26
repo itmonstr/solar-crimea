@@ -24,8 +24,58 @@ function catalogRevision(array $items): string
 
 function catalogGroups(): array
 {
-    return ['inverters' => 'Инверторы', 'panels' => 'Солнечные панели',
-        'batteries' => 'Аккумуляторы', 'pecron' => 'Линейка PECRON'];
+    $defaults = ['inverters' => 'Инверторы Deye', 'panels' => 'Панели Jinko',
+        'batteries' => 'Аккумуляторы Dyness', 'pecron' => 'Станции PECRON'];
+    $path = catalogDirectory() . '/catalog-groups.json';
+    if (!is_file($path)) {
+        return $defaults;
+    }
+    $raw = file_get_contents($path);
+    $custom = $raw === false ? null : json_decode($raw, true);
+    if (!is_array($custom)) {
+        throw new RuntimeException('Категории недоступны.');
+    }
+    return $defaults + $custom;
+}
+
+function catalogWrite(string $filename, array $data): void
+{
+    $directory = catalogDirectory();
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    $temporary = $directory . '/catalog-' . bin2hex(random_bytes(12)) . '.tmp';
+    try {
+        if ($json === false || file_put_contents($temporary, $json) !== strlen($json)
+            || !rename($temporary, $directory . '/' . $filename)) {
+            throw new RuntimeException('Не удалось сохранить изменения.');
+        }
+    } finally {
+        if (is_file($temporary)) {
+            unlink($temporary);
+        }
+    }
+}
+
+function catalogAddGroup(string $name): void
+{
+    $lock = fopen(catalogDirectory() . '/catalog-groups.lock', 'c');
+    if ($lock === false) {
+        throw new RuntimeException('Не удалось открыть список категорий для записи.');
+    }
+    try {
+        if (!flock($lock, LOCK_EX)) {
+            throw new RuntimeException('Не удалось заблокировать список категорий для записи.');
+        }
+        $groups = catalogGroups();
+        foreach ($groups as $label) {
+            if (mb_strtolower($label, 'UTF-8') === mb_strtolower($name, 'UTF-8')) {
+                throw new RuntimeException('Категория с таким названием уже есть.');
+            }
+        }
+        $groups['category-' . bin2hex(random_bytes(8))] = $name;
+        catalogWrite('catalog-groups.json', array_diff_key($groups, array_flip(['inverters', 'panels', 'batteries', 'pecron'])));
+    } finally {
+        fclose($lock);
+    }
 }
 
 function catalogSave(array $item, string $revision): void
@@ -54,18 +104,7 @@ function catalogSave(array $item, string $revision): void
         if (!$found) {
             $items[] = $item;
         }
-        $json = json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-        $temporary = $directory . '/catalog-' . bin2hex(random_bytes(12)) . '.tmp';
-        try {
-            if ($json === false || file_put_contents($temporary, $json) !== strlen($json)
-                || !rename($temporary, $directory . '/catalog.json')) {
-                throw new RuntimeException('Не удалось сохранить каталог.');
-            }
-        } finally {
-            if (is_file($temporary)) {
-                unlink($temporary);
-            }
-        }
+        catalogWrite('catalog.json', $items);
     } finally {
         fclose($lock);
     }
