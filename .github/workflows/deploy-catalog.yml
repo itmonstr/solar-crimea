@@ -1,0 +1,24 @@
+name: Publish catalog admin
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: catalog-deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check PHP and JavaScript syntax
+        run: |
+          php -l admin/index.php
+          php -l api/catalog-store.php
+          php -l api/catalog.php
+          node --check js/main.js
+      - name: Publish to sundem.ru
+        env:
+          FTP_HOST: ${{ secrets.LEADS_FTP_HOST }}
+          FTP_USER: ${{ secrets.LEADS_FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.LEADS_FTP_PASSWORD }}
+          CATALOG_ADMIN_HASH: ${{ secrets.CATALOG_ADMIN_HASH }}
+        run: python scripts/deploy_catalog.py

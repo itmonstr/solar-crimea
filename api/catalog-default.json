@@ -1,0 +1,112 @@
+[
+  {
+    "id": "cat_jinko",
+    "name": "JINKO Tiger NEO III 640 W",
+    "model": "Солнечная панель · N-Type TOPCon",
+    "price": "16 380 ₽",
+    "group": "panels",
+    "image": "assets/img/cat_jinko.png",
+    "description": "Панель мощностью 640 Вт с технологией N-Type TOPCon. Основа для стационарной солнечной станции на кровле или наземной конструкции.",
+    "visible": true
+  },
+  {
+    "id": "cat_pecron_300",
+    "name": "PECRON 300 Ватт",
+    "model": "Портативная солнечная панель",
+    "price": "54 272 ₽",
+    "group": "pecron",
+    "image": "assets/img/cat_pecron_300.png",
+    "description": "Портативная солнечная панель мощностью 300 Вт. Помогает заряжать совместимую станцию вдали от розетки.",
+    "visible": true
+  },
+  {
+    "id": "cat_pecron_200",
+    "name": "PECRON 200 Ватт",
+    "model": "Портативная солнечная панель",
+    "price": "34 734 ₽",
+    "group": "pecron",
+    "image": "assets/img/cat_pecron_200.png",
+    "description": "Компактная портативная панель мощностью 200 Вт для поездок, дачи и мобильной системы питания.",
+    "visible": true
+  },
+  {
+    "id": "cat_pecron_4200",
+    "name": "PECRON E3800LFP",
+    "model": "Электростанция 4200 Вт / 3840 Вт·ч",
+    "price": "238 798 ₽",
+    "group": "pecron",
+    "image": "assets/img/cat_pecron_4200.jpg",
+    "description": "Портативная электростанция мощностью 4200 Вт с запасом энергии 3840 Вт·ч для автономного и резервного питания.",
+    "visible": true
+  },
+  {
+    "id": "cat_pecron_2400",
+    "name": "PECRON E2400LFP",
+    "model": "Электростанция 2400 Вт / 2048 Вт·ч",
+    "price": "130 575 ₽",
+    "group": "pecron",
+    "image": "assets/img/cat_pecron_2400.png",
+    "description": "Портативная электростанция мощностью 2400 Вт с ёмкостью 2048 Вт·ч для дома, дачи и выездных задач.",
+    "visible": true
+  },
+  {
+    "id": "cat_pecron_2200",
+    "name": "PECRON E1500LFP",
+    "model": "Электростанция 2200 Вт / 1536 Вт·ч",
+    "price": "103 559 ₽",
+    "group": "pecron",
+    "image": "assets/img/cat_pecron_2200.png",
+    "description": "Портативная электростанция мощностью 2200 Вт с ёмкостью 1536 Вт·ч для питания техники при отключениях.",
+    "visible": true
+  },
+  {
+    "id": "cat_deye_6k",
+    "name": "Deye на 6 кВт (1-фазный)",
+    "model": "SUN-6K-SG05 LP1-EU-AM2-P",
+    "price": "160 146 ₽",
+    "group": "inverters",
+    "image": "assets/img/cat_deye_6k.png",
+    "description": "Однофазный гибридный инвертор 6 кВт для управления солнечной генерацией, аккумулятором и резервным питанием дома.",
+    "visible": true
+  },
+  {
+    "id": "cat_deye_8k",
+    "name": "Deye на 8 кВт (1-фазный)",
+    "model": "SUN-8K-SG05 LP1-EU-AM2-P",
+    "price": "211 806 ₽",
+    "group": "inverters",
+    "image": "assets/img/cat_deye_8k.png",
+    "description": "Однофазный гибридный инвертор 8 кВт для станции с увеличенной нагрузкой и аккумуляторным резервом.",
+    "visible": true
+  },
+  {
+    "id": "cat_deye_15k",
+    "name": "Deye на 15 кВт (3-фазный)",
+    "model": "SUN-15K-SG05LP3-EU-SM2",
+    "price": "377 118 ₽",
+    "group": "inverters",
+    "image": "assets/img/cat_deye_15k.png",
+    "description": "Трёхфазный гибридный инвертор 15 кВт для крупного дома или объекта с трёхфазным подключением.",
+    "visible": true
+  },
+  {
+    "id": "cat_dyness_5k",
+    "name": "Dyness 5.12 кВт·ч (100 А·ч)",
+    "model": "DL5.0C / 51.2V 100Ah",
+    "price": "133 129 ₽",
+    "group": "batteries",
+    "image": "assets/img/cat_dyness_5k.png",
+    "description": "Аккумуляторный блок 5,12 кВт·ч, 100 А·ч. Сохраняет дневную генерацию для вечернего потребления и резерва.",
+    "visible": true
+  },
+  {
+    "id": "cat_dyness_16k",
+    "name": "Dyness 16.076 кВт·ч (314 А·ч)",
+    "model": "PowerBrick SC / 51.2V 314Ah",
+    "price": "По запросу",
+    "group": "batteries",
+    "image": "assets/img/cat_dyness_16k.png",
+    "description": "Аккумуляторный блок 16,076 кВт·ч, 314 А·ч для системы с большим запасом автономной энергии.",
+    "visible": true
+  }
+]

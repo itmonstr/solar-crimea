@@ -366,7 +366,44 @@ function initPortfolio() {
 }
 
 /* ============================ 8. КАТАЛОГ ============================ */
-function initCatalog() {
+async function initCatalog() {
+  const container = document.getElementById('catCardsContainer');
+  if (!container) return;
+  const catalogueOrigin = location.hostname.endsWith('github.io') ? 'https://sundem.ru/' : document.baseURI;
+  try {
+    const response = await fetch(new URL('api/catalog.php', catalogueOrigin), { cache: 'no-store' });
+    if (!response.ok) throw new Error('Catalog unavailable');
+    const products = await response.json();
+    if (!Array.isArray(products) || !products.every(item => item && typeof item.name === 'string')) {
+      throw new Error('Invalid catalog');
+    }
+    const rows = products.map(item => {
+      const card = document.createElement('div');
+      card.className = 'product-row';
+      card.dataset.group = item.group;
+      card.dataset.description = item.description;
+      card.innerHTML = '<div class="pl-info"><span class="pl-name"></span><span class="pl-model"></span></div><span class="pl-price"></span><button type="button" class="btn btn-primary btn-sm">Заказать</button>';
+      const image = document.createElement('img');
+      image.className = 'pl-thumb';
+      image.alt = item.image ? item.name : '';
+      image.loading = 'lazy';
+      image.src = item.image ? new URL(item.image, catalogueOrigin) : new URL('assets/logo-mark.svg', document.baseURI);
+      card.prepend(image);
+      card.querySelector('.pl-name').textContent = item.name;
+      card.querySelector('.pl-model').textContent = item.model;
+      card.querySelector('.pl-price').textContent = item.price;
+      card.querySelector('button').addEventListener('click', () => openLeadModal(`Заказ: ${item.name}`));
+      return card;
+    });
+    if (!rows.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'Товары скоро появятся.';
+      rows.push(empty);
+    }
+    container.replaceChildren(...rows);
+  } catch {
+    // The static catalogue stays available if the server cannot be reached.
+  }
   const tabBtns = document.querySelectorAll('.catalog-tab');
   const cards = document.querySelectorAll('.product-row');
 
@@ -422,7 +459,7 @@ function initCatalog() {
       detail.querySelector('.product-detail-category').textContent = categoryNames[group] || 'Оборудование';
       detail.querySelector('.product-detail-title').textContent = name;
       detail.querySelector('.product-detail-model').textContent = model;
-      detail.querySelector('.product-detail-description').textContent = productCopy.find(([key]) => name.includes(key))?.[1] || categoryCopy[group] || '';
+      detail.querySelector('.product-detail-description').textContent = card.dataset.description ?? (productCopy.find(([key]) => name.includes(key))?.[1] || categoryCopy[group] || '');
       detail.querySelector('.product-detail-price').textContent = price;
       detail.querySelector('.product-detail-order').onclick = () => { closeDetail(); openLeadModal(`Заказ: ${name}`); };
       detail.classList.add('open');
