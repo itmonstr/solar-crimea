@@ -15,6 +15,7 @@ jobs:
           php -l api/catalog-store.php
           php -l api/catalog.php
           node --check js/main.js
+          python scripts/test_catalog_admin.py
       - name: Publish to sundem.ru
         env:
           FTP_HOST: ${{ secrets.LEADS_FTP_HOST }}

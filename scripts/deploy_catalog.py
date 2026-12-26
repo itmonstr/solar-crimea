@@ -73,7 +73,7 @@ with ftplib.FTP_TLS(timeout=18) as ftp:
         print('Live catalog items:', len(items), flush=True)
     with urlopen('https://sundem.ru/admin/', timeout=16) as response:
         assert 'Управление каталогом' in response.read().decode()
-        assert 'Secure' in response.headers.get('Set-Cookie', '')
+        assert 'secure' in response.headers.get('Set-Cookie', '').lower()
         print('Live admin login verified', flush=True)
     publish(root + 'js/main.js', merged_js)
     for path, page in pages.items():
