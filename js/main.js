@@ -370,7 +370,19 @@ async function initCatalog() {
   const container = document.getElementById('catCardsContainer');
   if (!container) return;
   const catalogueOrigin = location.hostname.endsWith('github.io') ? 'https://sundem.ru/' : document.baseURI;
-  const categoryNames = { panels: 'Солнечные панели', inverters: 'Гибридные инверторы', batteries: 'Аккумуляторы', pecron: 'Портативные станции' };
+  const categoryNames = { panels: 'Солнечные панели', pecron: 'Зарядные станции', inverters: 'Инверторы', batteries: 'Аккумуляторы' };
+  const resolveImage = src => (src ? new URL(src, catalogueOrigin).href : new URL('assets/logo-mark.svg', document.baseURI).href);
+  const parseLines = text => String(text || '')
+    .split(/\r?\n/)
+    .map(line => line.replace(/^\s*[-•–—*]+\s*/, '').trim())
+    .filter(Boolean);
+  const parseSpecs = text => parseLines(text).map(line => {
+    const sep = line.includes('|') ? '|' : (line.includes('—') ? '—' : (line.includes(':') ? ':' : null));
+    if (!sep) return [line, ''];
+    const idx = line.indexOf(sep);
+    return [line.slice(0, idx).trim(), line.slice(idx + 1).trim()];
+  }).filter(([label, value]) => label || value);
+
   try {
     const response = await fetch(new URL('api/catalog.php?view=storefront', catalogueOrigin), { cache: 'no-store' });
     if (!response.ok) throw new Error('Catalog unavailable');
@@ -381,17 +393,25 @@ async function initCatalog() {
     const rows = products.map(item => {
       const card = document.createElement('div');
       card.className = 'product-row';
+      card.dataset.id = item.id || '';
       card.dataset.group = item.group;
-      card.dataset.description = item.description;
-      card.innerHTML = '<div class="pl-info"><span class="pl-name"></span><span class="pl-model"></span></div><span class="pl-price"></span><button type="button" class="btn btn-primary btn-sm">Заказать</button>';
+      card.dataset.description = item.description || '';
+      card.dataset.purpose = item.purpose || '';
+      card.dataset.specs = item.specs || '';
+      const gallery = Array.isArray(item.gallery) ? item.gallery.filter(Boolean) : [];
+      card.dataset.gallery = JSON.stringify(gallery.map(resolveImage));
+      card.innerHTML = '<div class="pl-info"><span class="pl-name"></span><span class="pl-model"></span><span class="pl-lead"></span></div><span class="pl-price"></span><button type="button" class="btn btn-primary btn-sm">Заказать</button>';
       const image = document.createElement('img');
       image.className = 'pl-thumb';
       image.alt = item.image ? item.name : '';
       image.loading = 'lazy';
-      image.src = item.image ? new URL(item.image, catalogueOrigin) : new URL('assets/logo-mark.svg', document.baseURI);
+      image.src = resolveImage(item.image);
       card.prepend(image);
       card.querySelector('.pl-name').textContent = item.name;
-      card.querySelector('.pl-model').textContent = item.model;
+      card.querySelector('.pl-model').textContent = item.model || '';
+      const lead = card.querySelector('.pl-lead');
+      if (item.description) lead.textContent = item.description;
+      else lead.remove();
       card.querySelector('.pl-price').textContent = item.price;
       card.querySelector('button').addEventListener('click', () => openLeadModal(`Заказ: ${item.name}`));
       return card;
@@ -440,19 +460,141 @@ async function initCatalog() {
   detail.className = 'product-detail-modal';
   detail.setAttribute('role', 'dialog');
   detail.setAttribute('aria-modal', 'true');
-  detail.setAttribute('aria-label', 'Описание товара');
-  detail.innerHTML = '<div class="product-detail-panel"><button class="product-detail-close" type="button" aria-label="Закрыть описание">×</button><div class="product-detail-image"><img alt=""></div><div class="product-detail-copy"><span class="product-detail-category"></span><h3 class="product-detail-title"></h3><p class="product-detail-model"></p><p class="product-detail-description"></p><div class="product-detail-bottom"><strong class="product-detail-price"></strong><button class="btn btn-primary product-detail-order" type="button">Оставить заявку</button></div></div></div>';
+  detail.setAttribute('aria-label', 'Карточка товара');
+  detail.innerHTML = [
+    '<div class="product-detail-panel">',
+    '  <button class="product-detail-close" type="button" aria-label="Закрыть описание">×</button>',
+    '  <div class="product-detail-image">',
+    '    <div class="product-detail-stage">',
+    '      <button class="product-gallery-nav product-gallery-prev" type="button" aria-label="Предыдущее фото" hidden>‹</button>',
+    '      <img class="product-detail-main-img" alt="" title="Нажмите, чтобы увеличить">',
+    '      <button class="product-gallery-nav product-gallery-next" type="button" aria-label="Следующее фото" hidden>›</button>',
+    '      <button class="product-zoom-hint" type="button" aria-label="Открыть фото на весь экран">Увеличить ⤢</button>',
+    '      <span class="product-gallery-counter" hidden></span>',
+    '    </div>',
+    '    <div class="product-detail-thumbs" hidden></div>',
+    '  </div>',
+    '  <div class="product-detail-copy">',
+    '    <span class="product-detail-category"></span>',
+    '    <h3 class="product-detail-title"></h3>',
+    '    <p class="product-detail-model"></p>',
+    '    <p class="product-detail-description"></p>',
+    '    <section class="product-detail-block product-detail-purpose" hidden>',
+    '      <h4>Для чего подходит</h4>',
+    '      <ul class="product-purpose-list"></ul>',
+    '    </section>',
+    '    <section class="product-detail-block product-detail-specs" hidden>',
+    '      <h4>Технические детали</h4>',
+    '      <dl class="product-specs-list"></dl>',
+    '    </section>',
+    '    <div class="product-detail-bottom">',
+    '      <strong class="product-detail-price"></strong>',
+    '      <button class="btn btn-primary product-detail-order" type="button">Оставить заявку</button>',
+    '    </div>',
+    '    <a class="product-detail-admin-link" href="/admindem/" hidden>✎ Редактировать этот товар в админке</a>',
+    '    <p class="product-detail-note">Подбор, доставка и монтаж под ключ · Севастополь и Крым</p>',
+    '  </div>',
+    '</div>'
+  ].join('');
   document.body.appendChild(detail);
-  const closeDetail = () => { detail.classList.remove('open'); document.body.style.overflow = ''; };
+
+  const zoom = document.createElement('div');
+  zoom.className = 'product-zoom-modal';
+  zoom.setAttribute('role', 'dialog');
+  zoom.setAttribute('aria-modal', 'true');
+  zoom.setAttribute('aria-label', 'Просмотр фото на весь экран');
+  zoom.innerHTML = [
+    '<button class="product-zoom-close" type="button" aria-label="Закрыть просмотр">×</button>',
+    '<button class="product-zoom-nav product-zoom-prev" type="button" aria-label="Предыдущее фото" hidden>‹</button>',
+    '<figure class="product-zoom-figure">',
+    '  <img class="product-zoom-img" alt="">',
+    '  <figcaption class="product-zoom-caption"></figcaption>',
+    '</figure>',
+    '<button class="product-zoom-nav product-zoom-next" type="button" aria-label="Следующее фото" hidden>›</button>'
+  ].join('');
+  document.body.appendChild(zoom);
+
+  const mainImg = detail.querySelector('.product-detail-main-img');
+  const prevBtn = detail.querySelector('.product-gallery-prev');
+  const nextBtn = detail.querySelector('.product-gallery-next');
+  const zoomHintBtn = detail.querySelector('.product-zoom-hint');
+  const counterEl = detail.querySelector('.product-gallery-counter');
+  const thumbsEl = detail.querySelector('.product-detail-thumbs');
+  const zoomImg = zoom.querySelector('.product-zoom-img');
+  const zoomCaption = zoom.querySelector('.product-zoom-caption');
+  const zoomPrev = zoom.querySelector('.product-zoom-prev');
+  const zoomNext = zoom.querySelector('.product-zoom-next');
+  let activePhotos = [];
+  let activePhotoIndex = 0;
+  let activeProductName = '';
+
+  const setActivePhoto = idx => {
+    if (!activePhotos.length) return;
+    activePhotoIndex = (idx + activePhotos.length) % activePhotos.length;
+    const src = activePhotos[activePhotoIndex];
+    mainImg.src = src;
+    counterEl.textContent = `${activePhotoIndex + 1} / ${activePhotos.length}`;
+    thumbsEl.querySelectorAll('button').forEach((btn, i) => {
+      btn.classList.toggle('is-active', i === activePhotoIndex);
+    });
+    if (zoom.classList.contains('open')) {
+      zoomImg.src = src;
+      zoomImg.alt = activeProductName;
+      zoomCaption.textContent = activePhotos.length > 1
+        ? `${activeProductName} · ${activePhotoIndex + 1} / ${activePhotos.length}`
+        : activeProductName;
+    }
+  };
+  prevBtn.addEventListener('click', () => setActivePhoto(activePhotoIndex - 1));
+  nextBtn.addEventListener('click', () => setActivePhoto(activePhotoIndex + 1));
+  zoomPrev.addEventListener('click', () => setActivePhoto(activePhotoIndex - 1));
+  zoomNext.addEventListener('click', () => setActivePhoto(activePhotoIndex + 1));
+
+  const openZoom = () => {
+    if (!activePhotos.length) return;
+    const multi = activePhotos.length > 1;
+    zoomPrev.hidden = !multi;
+    zoomNext.hidden = !multi;
+    zoom.classList.add('open');
+    setActivePhoto(activePhotoIndex);
+    zoom.querySelector('.product-zoom-close').focus();
+  };
+  const closeZoom = () => {
+    if (!zoom.classList.contains('open')) return;
+    zoom.classList.remove('open');
+    detail.querySelector('.product-detail-close').focus();
+  };
+  mainImg.addEventListener('click', openZoom);
+  zoomHintBtn.addEventListener('click', openZoom);
+  zoom.querySelector('.product-zoom-close').addEventListener('click', closeZoom);
+  zoom.addEventListener('click', e => { if (e.target === zoom) closeZoom(); });
+
+  const closeDetail = () => {
+    zoom.classList.remove('open');
+    detail.classList.remove('open');
+    document.body.style.overflow = '';
+  };
   detail.querySelector('.product-detail-close').addEventListener('click', closeDetail);
   detail.addEventListener('click', e => { if (e.target === detail) closeDetail(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && detail.classList.contains('open')) closeDetail(); });
+  document.addEventListener('keydown', e => {
+    if (zoom.classList.contains('open')) {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); closeZoom(); }
+      else if (e.key === 'ArrowLeft' && activePhotos.length > 1) setActivePhoto(activePhotoIndex - 1);
+      else if (e.key === 'ArrowRight' && activePhotos.length > 1) setActivePhoto(activePhotoIndex + 1);
+      return;
+    }
+    if (!detail.classList.contains('open')) return;
+    if (e.key === 'Escape') closeDetail();
+    else if (e.key === 'ArrowLeft' && activePhotos.length > 1) setActivePhoto(activePhotoIndex - 1);
+    else if (e.key === 'ArrowRight' && activePhotos.length > 1) setActivePhoto(activePhotoIndex + 1);
+  });
 
   cards.forEach(card => {
     const name = card.querySelector('.pl-name')?.textContent || '';
     const model = card.querySelector('.pl-model')?.textContent || '';
     const price = card.querySelector('.pl-price')?.textContent || '';
     const img = card.querySelector('.pl-thumb');
+    const nameEl = card.querySelector('.pl-name');
     const group = card.dataset.group;
     const detailsBtn = document.createElement('button');
     detailsBtn.className = 'product-details-btn';
@@ -462,20 +604,88 @@ async function initCatalog() {
     card.appendChild(detailsBtn);
 
     const showDetail = () => {
-      detail.querySelector('.product-detail-image img').src = img?.src || '';
-      detail.querySelector('.product-detail-image img').alt = name;
+      let extraPhotos = [];
+      try {
+        const parsed = JSON.parse(card.dataset.gallery || '[]');
+        if (Array.isArray(parsed)) extraPhotos = parsed.filter(Boolean);
+      } catch {}
+      activePhotos = [img?.src, ...extraPhotos].filter((src, i, arr) => src && arr.indexOf(src) === i);
+      activePhotoIndex = 0;
+      activeProductName = name;
+      mainImg.alt = name;
+      const multi = activePhotos.length > 1;
+      prevBtn.hidden = !multi;
+      nextBtn.hidden = !multi;
+      counterEl.hidden = !multi;
+      thumbsEl.hidden = !multi;
+      thumbsEl.replaceChildren();
+      if (multi) {
+        activePhotos.forEach((src, i) => {
+          const thumbBtn = document.createElement('button');
+          thumbBtn.type = 'button';
+          thumbBtn.className = 'product-detail-thumb';
+          thumbBtn.setAttribute('aria-label', `Фото ${i + 1}`);
+          const thumbImg = document.createElement('img');
+          thumbImg.src = src;
+          thumbImg.alt = '';
+          thumbBtn.appendChild(thumbImg);
+          thumbBtn.addEventListener('click', () => setActivePhoto(i));
+          thumbsEl.appendChild(thumbBtn);
+        });
+      }
+      setActivePhoto(0);
+
       detail.querySelector('.product-detail-category').textContent = categoryNames[group] || 'Оборудование';
       detail.querySelector('.product-detail-title').textContent = name;
-      detail.querySelector('.product-detail-model').textContent = model;
-      detail.querySelector('.product-detail-description').textContent = card.dataset.description ?? (productCopy.find(([key]) => name.includes(key))?.[1] || categoryCopy[group] || '');
+      const modelEl = detail.querySelector('.product-detail-model');
+      modelEl.textContent = model;
+      modelEl.hidden = !model;
+
+      const introText = card.dataset.description || productCopy.find(([key]) => name.includes(key))?.[1] || categoryCopy[group] || '';
+      const descEl = detail.querySelector('.product-detail-description');
+      descEl.textContent = introText;
+      descEl.hidden = !introText;
+
+      const purposeLines = parseLines(card.dataset.purpose);
+      const purposeSection = detail.querySelector('.product-detail-purpose');
+      const purposeList = detail.querySelector('.product-purpose-list');
+      purposeList.replaceChildren(...purposeLines.map(text => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        return li;
+      }));
+      purposeSection.hidden = purposeLines.length === 0;
+
+      const specRows = parseSpecs(card.dataset.specs);
+      const specsSection = detail.querySelector('.product-detail-specs');
+      const specsList = detail.querySelector('.product-specs-list');
+      specsList.replaceChildren(...specRows.map(([label, value]) => {
+        const row = document.createElement('div');
+        row.className = 'product-spec-row';
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        row.append(dt, dd);
+        return row;
+      }));
+      specsSection.hidden = specRows.length === 0;
+
       detail.querySelector('.product-detail-price').textContent = price;
       detail.querySelector('.product-detail-order').onclick = () => { closeDetail(); openLeadModal(`Заказ: ${name}`); };
+      const adminEditLink = detail.querySelector('.product-detail-admin-link');
+      if (adminEditLink) {
+        const showAdminLink = document.body.dataset.adminMode === '1' && card.dataset.id;
+        adminEditLink.hidden = !showAdminLink;
+        if (showAdminLink) adminEditLink.href = `/admindem/?edit=${encodeURIComponent(card.dataset.id)}`;
+      }
       detail.classList.add('open');
       document.body.style.overflow = 'hidden';
       detail.querySelector('.product-detail-close').focus();
     };
     detailsBtn.addEventListener('click', showDetail);
     img?.addEventListener('click', showDetail);
+    nameEl?.addEventListener('click', showDetail);
   });
 
   const emptyFilter = document.createElement('p');
@@ -498,6 +708,101 @@ async function initCatalog() {
       emptyFilter.hidden = matches > 0;
     });
   });
+
+  initAdminAccess(cards);
+}
+
+function initAdminAccess(cards) {
+  const isLocalOrProd = !location.hostname.endsWith('github.io');
+  const adminUrl = '/admindem/';
+
+  // Скрытый вход для владельца: 5 быстрых кликов по логотипу в подвале или Alt+Shift+A
+  const footerBrand = document.querySelector('.footer-brand');
+  if (footerBrand) {
+    let taps = 0;
+    let tapTimer = null;
+    footerBrand.addEventListener('click', () => {
+      taps += 1;
+      clearTimeout(tapTimer);
+      if (taps >= 5) {
+        taps = 0;
+        window.location.href = isLocalOrProd ? adminUrl : 'https://sundem.ru/admindem/';
+        return;
+      }
+      tapTimer = setTimeout(() => { taps = 0; }, 2200);
+    });
+  }
+  document.addEventListener('keydown', event => {
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (event.code === 'KeyA') {
+      event.preventDefault();
+      window.location.href = isLocalOrProd ? adminUrl : 'https://sundem.ru/admindem/';
+    }
+  });
+
+  if (!isLocalOrProd) return;
+
+  fetch('/admindem/status.php', { cache: 'no-store', credentials: 'same-origin' })
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => {
+      if (!data || data.admin !== true) return;
+      document.body.dataset.adminMode = '1';
+
+      // Верхняя плашка «Администрирование» (видна только авторизованному владельцу)
+      const bar = document.createElement('div');
+      bar.className = 'admin-bar';
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'Панель администрирования');
+      bar.innerHTML = [
+        '<div class="admin-bar-inner">',
+        '  <span class="admin-bar-brand"><i aria-hidden="true"></i>ДЭМ · Администрирование</span>',
+        '  <nav class="admin-bar-nav" aria-label="Быстрый переход в админку">',
+        '    <a href="/admindem/">Все товары</a>',
+        '    <a href="/admindem/?edit=new" class="admin-bar-primary">+ Добавить товар</a>',
+        '    <a href="/admindem/?prices=1">Цены</a>',
+        '    <a href="/admindem/?categories=1">Категории</a>',
+        '  </nav>',
+        '  <button type="button" class="admin-bar-toggle" aria-label="Свернуть панель администрирования">Свернуть</button>',
+        '</div>'
+      ].join('');
+
+      const reopen = document.createElement('button');
+      reopen.type = 'button';
+      reopen.className = 'admin-bar-reopen';
+      reopen.textContent = 'Админ ↗';
+      reopen.setAttribute('aria-label', 'Показать панель администрирования');
+
+      const setCollapsed = collapsed => {
+        document.body.classList.toggle('has-admin-bar', !collapsed);
+        document.body.classList.toggle('admin-bar-collapsed', collapsed);
+        bar.hidden = collapsed;
+        reopen.hidden = !collapsed;
+        try { sessionStorage.setItem('dem_admin_bar_collapsed', collapsed ? '1' : '0'); } catch {}
+      };
+
+      bar.querySelector('.admin-bar-toggle').addEventListener('click', () => setCollapsed(true));
+      reopen.addEventListener('click', () => setCollapsed(false));
+
+      document.body.prepend(bar);
+      document.body.appendChild(reopen);
+      let initiallyCollapsed = false;
+      try { initiallyCollapsed = sessionStorage.getItem('dem_admin_bar_collapsed') === '1'; } catch {}
+      setCollapsed(initiallyCollapsed);
+
+      // Кнопки «✎ Изменить» прямо на карточках каталога
+      cards.forEach(card => {
+        if (!card.dataset.id || card.querySelector('.product-admin-edit')) return;
+        const link = document.createElement('a');
+        link.className = 'product-admin-edit';
+        link.href = `/admindem/?edit=${encodeURIComponent(card.dataset.id)}`;
+        link.textContent = '✎ Изменить';
+        link.setAttribute('aria-label', `Редактировать товар в админке`);
+        card.appendChild(link);
+      });
+    })
+    .catch(() => {});
 }
 
 /* ============================ 9. FAQ ============================ */

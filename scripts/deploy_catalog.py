@@ -14,6 +14,14 @@ def read(path):
     return buffer.getvalue()
 
 
+def ensure_dir(path):
+    try:
+        ftp.mkd(path)
+    except ftplib.error_perm as error:
+        if not str(error).startswith('550'):
+            raise
+
+
 def publish(path, data, private=False):
     staging = path + '.pending-' + secrets.token_hex(8)
     ftp.storbinary('STOR ' + staging, io.BytesIO(data))
@@ -30,52 +38,87 @@ def publish(path, data, private=False):
 
 
 root = '/public_html/'
-with ftplib.FTP_TLS(timeout=18) as ftp:
+with ftplib.FTP_TLS(timeout=25) as ftp:
     ftp.connect(os.environ['FTP_HOST'], 21)
     ftp.login(os.environ['FTP_USER'], os.environ['FTP_PASSWORD'])
     ftp.prot_p()
-    versions = {
-        'index.html': re.compile(rb'js/main\.js\?v=[^"\s]+'),
-        'test/index.html': re.compile(rb'js/main\.js\?v=[^"\s]+'),
-    }
+
     old_js = read(root + 'js/main.js')
     start = re.compile(rb'(?:async )?function initCatalog\(\) \{')
     end = b'/* ============================ 9. FAQ'
     new_js = Path('js/main.js').read_bytes()
     catalog = new_js[start.search(new_js).start():new_js.index(end)]
     merged_js = old_js[:start.search(old_js).start()] + catalog + old_js[old_js.index(end):]
+
+    js_pattern = re.compile(rb'js/main\.js(?:\?v=[^"\s]+)?')
+    css_pattern = re.compile(rb'css/style\.css(?:\?v=[^"\s]+)?')
     pages = {}
-    for path, pattern in versions.items():
+    for path in ('index.html', 'test/index.html'):
         try:
             page = read(root + path)
         except ftplib.error_perm as error:
             if path != 'test/index.html' or not str(error).startswith('550'):
                 raise
             continue
-        pages[path], count = pattern.subn(b'js/main.js?v=catalog-admin-2', page)
-        assert count == 1
+        page, js_count = js_pattern.subn(b'js/main.js?v=catalog-admin-6', page)
+        assert js_count == 1
+        page, css_count = css_pattern.subn(b'css/style.css?v=catalog-cards-6', page)
+        assert css_count == 1
+        pages[path] = page
+
     existing = {name.rsplit('/', 1)[-1] for name in ftp.nlst('/private')}
     if 'catalog-admin.hash' not in existing:
         hash_value = os.environ['CATALOG_ADMIN_HASH'].strip().encode()
         assert re.fullmatch(rb'\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}', hash_value)
         publish('/private/catalog-admin.hash', hash_value, private=True)
-    try:
-        ftp.mkd(root + 'admin')
-    except ftplib.error_perm as error:
-        if not str(error).startswith('550'):
-            raise
-    for path in ('api/catalog-default.json', 'api/catalog-store.php', 'api/catalog.php',
-                 'admin/admin.css', 'admin/index.php'):
+
+    ensure_dir(root + 'admindem')
+    ensure_dir(root + 'assets/img/gallery')
+
+    default_items = json.loads(Path('api/catalog-default.json').read_text(encoding='utf-8'))
+    asset_paths = []
+    for item in default_items:
+        for rel in ([item.get('image', '')] + list(item.get('gallery', []))):
+            if rel.startswith('assets/img/') and rel not in asset_paths and Path(rel).is_file():
+                asset_paths.append(rel)
+
+    existing_img = {name.rsplit('/', 1)[-1] for name in ftp.nlst(root + 'assets/img')}
+    existing_gallery = {name.rsplit('/', 1)[-1] for name in ftp.nlst(root + 'assets/img/gallery')}
+    for rel in asset_paths:
+        filename = rel.rsplit('/', 1)[-1]
+        if rel.startswith('assets/img/gallery/'):
+            if filename not in existing_gallery:
+                publish(root + rel, Path(rel).read_bytes())
+        elif filename not in existing_img:
+            publish(root + rel, Path(rel).read_bytes())
+
+    for path in (
+        'api/catalog-default.json',
+        'api/catalog-store.php',
+        'api/catalog.php',
+        'admindem/admin.css',
+        'admindem/admin.js',
+        'admindem/index.php',
+        'admindem/status.php',
+    ):
         publish(root + path, Path(path).read_bytes())
-    with urlopen('https://sundem.ru/api/catalog.php', timeout=16) as response:
-        items = json.load(response)
+
+    with urlopen('https://sundem.ru/api/catalog.php?view=storefront', timeout=16) as response:
+        storefront = json.load(response)
+        items = storefront['products']
         assert isinstance(items, list) and all('description' in item for item in items)
-        print('Live catalog items:', len(items), flush=True)
-    with urlopen('https://sundem.ru/admin/', timeout=16) as response:
+        print('Live catalog items:', len(items), 'categories:', len(storefront['categories']), flush=True)
+    with urlopen('https://sundem.ru/admindem/', timeout=16) as response:
         assert 'Управление каталогом' in response.read().decode()
         assert 'secure' in response.headers.get('Set-Cookie', '').lower()
-        print('Live admin login verified', flush=True)
+        print('Live admindem login verified', flush=True)
+    with urlopen('https://sundem.ru/admindem/status.php', timeout=16) as response:
+        assert json.load(response) == {'admin': False}
+        assert 'Set-Cookie' not in response.headers
+        print('Live admindem status verified', flush=True)
+
+    publish(root + 'css/style.css', Path('css/style.css').read_bytes())
     publish(root + 'js/main.js', merged_js)
     for path, page in pages.items():
         publish(root + path, page)
-    print('Storefront published', flush=True)
+    print('Storefront and admindem published', flush=True)

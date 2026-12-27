@@ -11,10 +11,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check PHP and JavaScript syntax
         run: |
-          php -l admin/index.php
+          php -l admindem/index.php
+          php -l admindem/status.php
           php -l api/catalog-store.php
           php -l api/catalog.php
           node --check js/main.js
+          node --check admindem/admin.js
           python scripts/test_catalog_admin.py
       - name: Publish to sundem.ru
         env:
