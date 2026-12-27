@@ -5,10 +5,10 @@
     "model": "NKM12RTG-620 · монокристалл",
     "price": "18 000 ₽",
     "group": "panels",
-    "image": "assets/img/cat_namkoo_620.jpg",
+    "image": "assets/img/gallery/namkoo_620_cells.jpg",
     "gallery": [
+      "assets/img/cat_namkoo_620.jpg",
       "assets/img/gallery/namkoo_620_stack.jpg",
-      "assets/img/gallery/namkoo_620_cells.jpg",
       "assets/img/gallery/namkoo_620_label.jpg",
       "assets/img/gallery/namkoo_620_back.jpg",
       "assets/img/gallery/namkoo_620_warehouse.jpg"
