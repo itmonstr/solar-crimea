@@ -343,6 +343,141 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Location: /admindem/?edit=' . rawurlencode($item['id']) . '&saved=1', true, 303);
                 exit;
             }
+            if ($action === 'toggle_kit_visible') {
+                $id = adminField('id', 64);
+                $visible = kitToggleVisible($id);
+                header('Location: /admindem/?kits=1&notice=' . ($visible ? 'kit_shown' : 'kit_hidden'), true, 303);
+                exit;
+            }
+            if ($action === 'move_kit') {
+                $id = adminField('id', 64);
+                $direction = adminField('direction', 10);
+                if (!in_array($direction, ['up', 'down'], true)) {
+                    throw new RuntimeException('Неверное направление перемещения.');
+                }
+                kitMoveItem($id, $direction);
+                header('Location: /admindem/?kits=1&notice=kit_moved', true, 303);
+                exit;
+            }
+            if ($action === 'duplicate_kit') {
+                $id = adminField('id', 64);
+                $copyId = kitDuplicate($id);
+                header('Location: /admindem/?edit_kit=' . rawurlencode($copyId) . '&notice=kit_duplicated', true, 303);
+                exit;
+            }
+            if ($action === 'delete_kit') {
+                $id = adminField('id', 64);
+                $revision = adminField('revision', 64, false);
+                kitDelete($id, $revision);
+                header('Location: /admindem/?kits=1&notice=kit_deleted', true, 303);
+                exit;
+            }
+            if ($action === 'save_kit') {
+                $id = adminField('id', 64, false);
+                $kitItem = [
+                    'id' => $id === '' ? 'kit_' . bin2hex(random_bytes(8)) : $id,
+                    'label' => adminField('label', 40, false),
+                    'badge' => adminField('badge', 40, false),
+                    'highlight' => isset($_POST['highlight']),
+                    'power' => adminField('power', 20),
+                    'unit' => adminField('unit', 20, false) ?: 'кВт',
+                    'name' => adminField('name', 80),
+                    'features' => adminField('features', 500),
+                    'note' => adminField('note', 140, false),
+                    'phase' => adminField('phase', 40, false),
+                    'image_note' => adminField('image_note', 100, false),
+                    'lead_title' => adminField('lead_title', 120, false),
+                    'visible' => isset($_POST['visible']),
+                    'image' => '',
+                ];
+                $existingKits = array_column(kitRead(), null, 'id');
+                if ($id !== '' && !isset($existingKits[$id])) {
+                    throw new RuntimeException('Комплект не найден.');
+                }
+                $kitItem['image'] = isset($_POST['remove_photo']) ? '' : ($existingKits[$id]['image'] ?? '');
+                $uploadedPaths = [];
+                try {
+                    $upload = $_FILES['photo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+                    if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                        list($kitItem['image'], $photoPath) = catalogPhoto($upload);
+                        $uploadedPaths[] = $photoPath;
+                    }
+                    kitSave($kitItem, adminField('revision', 64));
+                } catch (Throwable $failure) {
+                    foreach ($uploadedPaths as $uploadedPath) {
+                        if (is_file($uploadedPath)) {
+                            @unlink($uploadedPath);
+                        }
+                    }
+                    throw $failure;
+                }
+                header('Location: /admindem/?edit_kit=' . rawurlencode($kitItem['id']) . '&saved=1', true, 303);
+                exit;
+            }
+            if ($action === 'toggle_equipment_visible') {
+                $id = adminField('id', 64);
+                $visible = equipmentToggleVisible($id);
+                header('Location: /admindem/?equipment=1&notice=' . ($visible ? 'equip_shown' : 'equip_hidden'), true, 303);
+                exit;
+            }
+            if ($action === 'move_equipment') {
+                $id = adminField('id', 64);
+                $direction = adminField('direction', 10);
+                if (!in_array($direction, ['up', 'down'], true)) {
+                    throw new RuntimeException('Неверное направление перемещения.');
+                }
+                equipmentMoveItem($id, $direction);
+                header('Location: /admindem/?equipment=1&notice=equip_moved', true, 303);
+                exit;
+            }
+            if ($action === 'duplicate_equipment') {
+                $id = adminField('id', 64);
+                $copyId = equipmentDuplicate($id);
+                header('Location: /admindem/?edit_equipment=' . rawurlencode($copyId) . '&notice=equip_duplicated', true, 303);
+                exit;
+            }
+            if ($action === 'delete_equipment') {
+                $id = adminField('id', 64);
+                $revision = adminField('revision', 64, false);
+                equipmentDelete($id, $revision);
+                header('Location: /admindem/?equipment=1&notice=equip_deleted', true, 303);
+                exit;
+            }
+            if ($action === 'save_equipment') {
+                $id = adminField('id', 64, false);
+                $equipItem = [
+                    'id' => $id === '' ? 'equip_' . bin2hex(random_bytes(8)) : $id,
+                    'tag' => adminField('tag', 80, false),
+                    'name' => adminField('name', 100),
+                    'description' => adminField('description', 600),
+                    'chip' => adminField('chip', 80, false),
+                    'visible' => isset($_POST['visible']),
+                    'image' => '',
+                ];
+                $existingEquip = array_column(equipmentRead(), null, 'id');
+                if ($id !== '' && !isset($existingEquip[$id])) {
+                    throw new RuntimeException('Блок оборудования не найден.');
+                }
+                $equipItem['image'] = isset($_POST['remove_photo']) ? '' : ($existingEquip[$id]['image'] ?? '');
+                $uploadedPaths = [];
+                try {
+                    $upload = $_FILES['photo'] ?? ['error' => UPLOAD_ERR_NO_FILE];
+                    if (($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                        list($equipItem['image'], $photoPath) = catalogPhoto($upload);
+                        $uploadedPaths[] = $photoPath;
+                    }
+                    equipmentSave($equipItem, adminField('revision', 64));
+                } catch (Throwable $failure) {
+                    foreach ($uploadedPaths as $uploadedPath) {
+                        if (is_file($uploadedPath)) {
+                            @unlink($uploadedPath);
+                        }
+                    }
+                    throw $failure;
+                }
+                header('Location: /admindem/?edit_equipment=' . rawurlencode($equipItem['id']) . '&saved=1', true, 303);
+                exit;
+            }
         }
         http_response_code(403);
         throw new RuntimeException('Войдите в панель, чтобы продолжить.');
@@ -356,9 +491,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $items = $signedIn ? catalogRead() : [];
 $groups = $signedIn ? catalogGroups() : [];
+$kits = $signedIn ? kitRead() : [];
+$equipmentList = $signedIn ? equipmentRead() : [];
 $revision = $signedIn ? catalogRevision($items) : '';
+$kitRevisionVal = $signedIn ? kitRevision($kits) : '';
+$equipRevisionVal = $signedIn ? equipmentRevision($equipmentList) : '';
 $showCategories = isset($_GET['categories']);
 $showPrices = isset($_GET['prices']);
+$showKits = isset($_GET['kits']);
+$showEquipment = isset($_GET['equipment']);
 $filters = $signedIn ? adminReturnState($_GET, $groups) : ['group' => '', 'status' => '', 'q' => ''];
 $groupFilter = $filters['group'];
 $statusFilter = $filters['status'];
@@ -400,6 +541,25 @@ $edit = $editId === 'new'
     ]
     : ($editId !== null ? ($byId[$editId] ?? null) : null);
 
+$kitsById = array_column($kits, null, 'id');
+$editKitId = is_string($_GET['edit_kit'] ?? null) ? $_GET['edit_kit'] : null;
+$nextKitNum = str_pad((string) (count($kits) + 1), 2, '0', STR_PAD_LEFT);
+$editKit = $editKitId === 'new'
+    ? [
+        'id' => '', 'label' => 'Комплект / ' . $nextKitNum, 'badge' => 'Под ключ', 'highlight' => false,
+        'power' => '', 'unit' => 'кВт', 'name' => '', 'features' => '', 'note' => '', 'phase' => '1 фаза',
+        'image' => '', 'image_note' => 'Панели + инвертор + аккумулятор', 'lead_title' => '', 'visible' => true,
+    ]
+    : ($editKitId !== null ? ($kitsById[$editKitId] ?? null) : null);
+
+$equipById = array_column($equipmentList, null, 'id');
+$editEquipId = is_string($_GET['edit_equipment'] ?? null) ? $_GET['edit_equipment'] : null;
+$editEquipment = $editEquipId === 'new'
+    ? [
+        'id' => '', 'tag' => '', 'name' => '', 'description' => '', 'chip' => '', 'image' => '', 'visible' => true,
+    ]
+    : ($editEquipId !== null ? ($equipById[$editEquipId] ?? null) : null);
+
 if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
     foreach (['name', 'model', 'price', 'group', 'description', 'purpose', 'specs'] as $field) {
         if (is_string($_POST[$field] ?? null)) {
@@ -407,6 +567,23 @@ if ($error !== '' && $edit !== null && ($_POST['action'] ?? '') === 'save') {
         }
     }
     $edit['visible'] = isset($_POST['visible']);
+}
+if ($error !== '' && $editKit !== null && ($_POST['action'] ?? '') === 'save_kit') {
+    foreach (['label', 'badge', 'power', 'unit', 'name', 'features', 'note', 'phase', 'image_note', 'lead_title'] as $field) {
+        if (is_string($_POST[$field] ?? null)) {
+            $editKit[$field] = $_POST[$field];
+        }
+    }
+    $editKit['highlight'] = isset($_POST['highlight']);
+    $editKit['visible'] = isset($_POST['visible']);
+}
+if ($error !== '' && $editEquipment !== null && ($_POST['action'] ?? '') === 'save_equipment') {
+    foreach (['tag', 'name', 'description', 'chip'] as $field) {
+        if (is_string($_POST[$field] ?? null)) {
+            $editEquipment[$field] = $_POST[$field];
+        }
+    }
+    $editEquipment['visible'] = isset($_POST['visible']);
 }
 
 $notices = [
@@ -422,6 +599,16 @@ $notices = [
     'moved' => 'Порядок товаров обновлён.',
     'duplicated' => 'Создана копия товара (пока скрыта на сайте). Отредактируйте её и включите показ.',
     'deleted' => 'Товар удалён.',
+    'kit_shown' => 'Комплект опубликован на сайте.',
+    'kit_hidden' => 'Комплект скрыт с сайта.',
+    'kit_moved' => 'Порядок комплектов обновлён.',
+    'kit_duplicated' => 'Создана копия комплекта (пока скрыта на сайте). Отредактируйте её и включите показ.',
+    'kit_deleted' => 'Комплект удалён.',
+    'equip_shown' => 'Блок оборудования опубликован на сайте.',
+    'equip_hidden' => 'Блок оборудования скрыт с сайта.',
+    'equip_moved' => 'Порядок блоков оборудования обновлён.',
+    'equip_duplicated' => 'Создана копия блока (пока скрыта на сайте). Отредактируйте её и включите показ.',
+    'equip_deleted' => 'Блок оборудования удалён.',
 ];
 $noticeKey = is_string($_GET['notice'] ?? null) ? $_GET['notice'] : '';
 $noticeText = ($error === '' && isset($notices[$noticeKey])) ? $notices[$noticeKey] : '';
@@ -432,7 +619,7 @@ $noticeText = ($error === '' && isset($notices[$noticeKey])) ? $notices[$noticeK
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Каталог · ДЭМ</title>
-  <link rel="stylesheet" href="/admindem/admin.css?v=7">
+  <link rel="stylesheet" href="/admindem/admin.css?v=8">
   <script src="/admindem/admin.js?v=2" defer></script>
 </head>
 <body>
@@ -457,14 +644,366 @@ $noticeText = ($error === '' && isset($notices[$noticeKey])) ? $notices[$noticeK
     </form>
   <?php else: ?>
     <nav class="toolbar" aria-label="Каталог">
-      <a href="/admindem/" <?= !$showCategories && !$showPrices && $edit === null ? 'aria-current="page"' : '' ?>>Все товары (<?= count($items) ?>)</a>
+      <a href="/admindem/" <?= !$showCategories && !$showPrices && !$showKits && !$showEquipment && $edit === null && $editKit === null && $editEquipment === null ? 'aria-current="page"' : '' ?>>Все товары (<?= count($items) ?>)</a>
+      <a href="/admindem/?kits=1" <?= $showKits || $editKit !== null ? 'aria-current="page"' : '' ?>>Комплекты (<?= count($kits) ?>)</a>
+      <a href="/admindem/?equipment=1" <?= $showEquipment || $editEquipment !== null ? 'aria-current="page"' : '' ?>>Оборудование (<?= count($equipmentList) ?>)</a>
       <a href="/admindem/?prices=1" <?= $showPrices ? 'aria-current="page"' : '' ?>>Массовые цены</a>
       <a href="/admindem/?categories=1" <?= $showCategories ? 'aria-current="page"' : '' ?>>Категории (<?= count($groups) ?>)</a>
-      <a href="/#catalog">Открыть витрину</a>
-      <a class="button" href="<?= h(adminQueryString(['edit' => 'new', 'group' => $groupFilter])) ?>">+ Добавить товар</a>
+      <a href="<?= $showKits || $editKit !== null ? '/#kits' : ($showEquipment || $editEquipment !== null ? '/#equipment' : '/#catalog') ?>">Открыть на сайте</a>
+      <?php if ($showKits || $editKit !== null): ?>
+        <a class="button" href="/admindem/?edit_kit=new">+ Добавить комплект</a>
+      <?php elseif ($showEquipment || $editEquipment !== null): ?>
+        <a class="button" href="/admindem/?edit_equipment=new">+ Добавить блок</a>
+      <?php else: ?>
+        <a class="button" href="<?= h(adminQueryString(['edit' => 'new', 'group' => $groupFilter])) ?>">+ Добавить товар</a>
+      <?php endif; ?>
     </nav>
 
-    <?php if ($showCategories): ?>
+    <?php if ($editKit !== null): ?>
+      <form method="post" enctype="multipart/form-data" class="panel">
+        <div class="section-head">
+          <h2><?= $editKit['id'] === '' ? 'Новый комплект' : 'Редактировать комплект' ?></h2>
+          <a href="/admindem/?kits=1">← К списку комплектов</a>
+        </div>
+        <?php if ($noticeText !== ''): ?><p class="notice" role="status"><?= h($noticeText) ?></p>
+        <?php elseif (isset($_GET['saved']) && $error === ''): ?>
+          <p class="notice <?= empty($editKit['visible']) ? 'notice-warn' : '' ?>" role="status">
+            <?= empty($editKit['visible'])
+              ? 'Комплект сохранён, но сейчас скрыт — отметьте «Показывать на сайте», чтобы он появился в разделе комплектов.'
+              : 'Комплект сохранён и уже обновлён на сайте.' ?>
+          </p>
+        <?php endif; ?>
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+        <input type="hidden" name="revision" value="<?= h($error !== '' && is_string($_POST['revision'] ?? null) ? $_POST['revision'] : $kitRevisionVal) ?>">
+        <input type="hidden" name="id" value="<?= h($editKit['id']) ?>">
+
+        <fieldset class="form-group">
+          <legend>Основное</legend>
+          <div class="grid">
+            <label>Название комплекта<input name="name" maxlength="80" value="<?= h($editKit['name']) ?>" placeholder="Например: Оптимальный" required></label>
+            <label>Мощность (число)<input name="power" maxlength="20" value="<?= h($editKit['power']) ?>" placeholder="Например: 8" required></label>
+            <label>Единица измерения<input name="unit" maxlength="20" value="<?= h($editKit['unit']) ?>" placeholder="кВт"></label>
+          </div>
+          <div class="grid">
+            <label>Подпись сверху слева<input name="label" maxlength="40" value="<?= h($editKit['label']) ?>" placeholder="Комплект / 01"></label>
+            <label>Бейдж сверху справа<input name="badge" maxlength="40" value="<?= h($editKit['badge']) ?>" placeholder="Под ключ или Хит продаж"></label>
+            <label>Фазность (внизу слева)<input name="phase" maxlength="40" value="<?= h($editKit['phase']) ?>" placeholder="1 фаза или 3 фазы"></label>
+          </div>
+          <label class="checkbox"><input type="checkbox" name="highlight" <?= !empty($editKit['highlight']) ? 'checked' : '' ?>> Выделить карточку акцентом («Хит продаж»)</label>
+          <label class="checkbox"><input type="checkbox" name="visible" <?= !empty($editKit['visible']) ? 'checked' : '' ?>> Показывать на сайте</label>
+        </fieldset>
+
+        <fieldset class="form-group">
+          <legend>Состав и подписи</legend>
+          <label>Состав комплекта
+            <small>Короткий перечень оборудования и работ (разделяйте через · или запятую).</small>
+            <textarea name="features" rows="3" maxlength="500" placeholder="Deye 8 кВт · 16 панелей Jinko 640W · АКБ Dyness 314 А·ч · крепёж и Wi-Fi" required><?= h($editKit['features']) ?></textarea>
+          </label>
+          <div class="grid">
+            <label>Акцентная строка под составом (необязательно)
+              <input name="note" maxlength="140" value="<?= h($editKit['note']) ?>" placeholder="Например: Экономия до 180 000 ₽ / год">
+            </label>
+            <label>Подпись под фото комплекта
+              <input name="image_note" maxlength="100" value="<?= h($editKit['image_note']) ?>" placeholder="Панели + инвертор + аккумулятор">
+            </label>
+          </div>
+          <label>Заголовок заявки при клике «Подробнее» (необязательно)
+            <input name="lead_title" maxlength="120" value="<?= h($editKit['lead_title']) ?>" placeholder="Если оставить пустым — подставится автоматически по названию и мощности">
+          </label>
+        </fieldset>
+
+        <fieldset class="form-group">
+          <legend>Фото комплекта</legend>
+          <?php if ($editKit['image'] !== ''): ?>
+            <div class="photo-current" id="currentMainPhotoBox">
+              <img class="preview" src="/<?= h($editKit['image']) ?>" alt="Текущее фото комплекта">
+              <div class="photo-current-meta">
+                <strong>Текущее фото комплекта</strong>
+                <label class="checkbox"><input type="checkbox" name="remove_photo" id="removeMainPhoto"> Удалить фото</label>
+              </div>
+            </div>
+          <?php endif; ?>
+          <div class="upload-section">
+            <span class="upload-title">Загрузить новое фото <small>PNG, JPG или WebP до 5 МБ</small></span>
+            <label class="dropzone" id="mainPhotoZone">
+              <input class="dropzone-input" type="file" name="photo" id="mainPhotoInput" accept="image/jpeg,image/png,image/webp">
+              <span class="dropzone-cta">Нажмите, чтобы выбрать фото, или перетащите файл сюда</span>
+              <span class="dropzone-sub">Для студийных PNG на светлом фоне выберите «Без обрезки (оригинал)»</span>
+            </label>
+            <p class="upload-error" id="mainPhotoError" role="alert" hidden></p>
+            <div class="upload-preview-single" id="mainPhotoPreview" hidden></div>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button name="action" value="save_kit">Сохранить комплект</button>
+          <a class="button outline" href="/admindem/?kits=1">Отмена</a>
+        </div>
+      </form>
+
+      <?php if ($editKit['id'] !== ''): ?>
+        <div class="panel panel-gap danger-zone">
+          <form method="post">
+            <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+            <input type="hidden" name="id" value="<?= h($editKit['id']) ?>">
+            <button class="secondary" name="action" value="duplicate_kit">Создать копию комплекта</button>
+          </form>
+          <details class="confirm-box">
+            <summary class="danger-link">Удалить комплект</summary>
+            <form method="post" class="confirm-panel">
+              <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+              <input type="hidden" name="id" value="<?= h($editKit['id']) ?>">
+              <input type="hidden" name="revision" value="<?= h($kitRevisionVal) ?>">
+              <p>Удалить комплект «<?= h($editKit['name']) ?>» без возможности восстановления?</p>
+              <button class="danger" name="action" value="delete_kit">Да, удалить навсегда</button>
+            </form>
+          </details>
+        </div>
+      <?php endif; ?>
+
+    <?php elseif ($showKits): ?>
+      <section class="panel">
+        <div class="section-head">
+          <h2>Готовые комплекты на главной</h2>
+          <a href="/#kits">Посмотреть на сайте ↗</a>
+        </div>
+        <?php if ($noticeText !== ''): ?><p class="notice" role="status"><?= h($noticeText) ?></p><?php endif; ?>
+        <p class="hint">Здесь редактируется блок «Готовые комплекты» (мощность, название, состав, фото и порядок карточек).</p>
+      </section>
+
+      <?php if ($kits === []): ?>
+        <div class="empty-state panel-gap">
+          <p>Комплектов пока нет.</p>
+          <a class="button" href="/admindem/?edit_kit=new">+ Добавить первый комплект</a>
+        </div>
+      <?php else: ?>
+        <ul class="items">
+          <?php $kitTotal = count($kits); foreach ($kits as $pos => $kit): ?>
+            <li class="catalog-card <?= !empty($kit['visible']) ? '' : 'catalog-card--hidden' ?>">
+              <a class="card-photo" href="/admindem/?edit_kit=<?= h($kit['id']) ?>" aria-label="<?= h('Изменить комплект ' . $kit['name']) ?>">
+                <img src="/<?= h($kit['image'] !== '' ? $kit['image'] : 'assets/logo-mark.svg') ?>" alt="" loading="lazy">
+                <span class="photo-badge"><?= h($kit['power'] . ' ' . ($kit['unit'] ?: 'кВт')) ?></span>
+              </a>
+              <div class="card-content">
+                <div class="card-top-meta">
+                  <span class="card-category"><?= h($kit['label'] !== '' ? $kit['label'] : ('Комплект / ' . str_pad((string) ($pos + 1), 2, '0', STR_PAD_LEFT))) ?></span>
+                  <div class="card-badges">
+                    <?php if (!empty($kit['highlight'])): ?><span class="tpl-badge tpl-badge--accent"><?= h($kit['badge'] !== '' ? $kit['badge'] : 'Хит') ?></span><?php elseif ($kit['badge'] !== ''): ?><span class="tpl-badge"><?= h($kit['badge']) ?></span><?php endif; ?>
+                    <span class="visibility <?= !empty($kit['visible']) ? '' : 'hidden-product' ?>"><?= !empty($kit['visible']) ? 'На сайте' : 'Скрыт' ?></span>
+                  </div>
+                </div>
+                <h2><?= h($kit['name']) ?></h2>
+                <p><?= h($kit['features']) ?></p>
+                <?php if ($kit['note'] !== ''): ?><p class="kit-admin-note"><?= h($kit['note']) ?></p><?php endif; ?>
+                <?php if ($kit['phase'] !== ''): ?><small><?= h($kit['phase']) ?></small><?php endif; ?>
+
+                <div class="card-quick-row">
+                  <div class="order-controls">
+                    <form method="post">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($kit['id']) ?>">
+                      <input type="hidden" name="direction" value="up">
+                      <button class="icon-button secondary" name="action" value="move_kit" aria-label="Переместить выше" <?= $pos === 0 ? 'disabled' : '' ?>>↑</button>
+                    </form>
+                    <form method="post">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($kit['id']) ?>">
+                      <input type="hidden" name="direction" value="down">
+                      <button class="icon-button secondary" name="action" value="move_kit" aria-label="Переместить ниже" <?= $pos === $kitTotal - 1 ? 'disabled' : '' ?>>↓</button>
+                    </form>
+                  </div>
+                  <form method="post">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                    <input type="hidden" name="id" value="<?= h($kit['id']) ?>">
+                    <button class="secondary compact-btn" name="action" value="toggle_kit_visible"><?= !empty($kit['visible']) ? 'Скрыть' : 'Показать' ?></button>
+                  </form>
+                  <form method="post">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                    <input type="hidden" name="id" value="<?= h($kit['id']) ?>">
+                    <button class="secondary compact-btn" name="action" value="duplicate_kit">Копия</button>
+                  </form>
+                </div>
+
+                <div class="card-footer-actions">
+                  <a class="button outline" href="/admindem/?edit_kit=<?= h($kit['id']) ?>">Редактировать</a>
+                  <details class="confirm-box">
+                    <summary class="danger-link">Удалить</summary>
+                    <form method="post" class="confirm-panel">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($kit['id']) ?>">
+                      <input type="hidden" name="revision" value="<?= h($kitRevisionVal) ?>">
+                      <p>Удалить комплект «<?= h($kit['name']) ?>»?</p>
+                      <button class="danger" name="action" value="delete_kit">Да, удалить</button>
+                    </form>
+                  </details>
+                </div>
+              </div>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+
+    <?php elseif ($editEquipment !== null): ?>
+      <form method="post" enctype="multipart/form-data" class="panel">
+        <div class="section-head">
+          <h2><?= $editEquipment['id'] === '' ? 'Новый блок оборудования' : 'Редактировать блок оборудования' ?></h2>
+          <a href="/admindem/?equipment=1">← К разделу оборудования</a>
+        </div>
+        <?php if ($noticeText !== ''): ?><p class="notice" role="status"><?= h($noticeText) ?></p>
+        <?php elseif (isset($_GET['saved']) && $error === ''): ?>
+          <p class="notice <?= empty($editEquipment['visible']) ? 'notice-warn' : '' ?>" role="status">
+            <?= empty($editEquipment['visible'])
+              ? 'Блок сохранён, но сейчас скрыт — отметьте «Показывать на сайте», чтобы он появился в разделе оборудования.'
+              : 'Изменения сохранены и уже видны на сайте.' ?>
+          </p>
+        <?php endif; ?>
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+        <input type="hidden" name="revision" value="<?= h($error !== '' && is_string($_POST['revision'] ?? null) ? $_POST['revision'] : $equipRevisionVal) ?>">
+        <input type="hidden" name="id" value="<?= h($editEquipment['id']) ?>">
+
+        <fieldset class="form-group">
+          <legend>Описание оборудования / бренда</legend>
+          <div class="grid">
+            <label>Надзаголовок (тег сверху)<input name="tag" maxlength="80" value="<?= h($editEquipment['tag']) ?>" placeholder="Например: Накопители энергии"></label>
+            <label>Плашка характеристик (снизу)<input name="chip" maxlength="80" value="<?= h($editEquipment['chip']) ?>" placeholder="Например: 100 А·ч / 314 А·ч"></label>
+          </div>
+          <label>Заголовок блока<input name="name" maxlength="100" value="<?= h($editEquipment['name']) ?>" placeholder="Например: Аккумуляторы Dyness" required></label>
+          <label>Описание
+            <small>2–3 коротких предложения о преимуществах и ключевых характеристиках (до 600 символов).</small>
+            <textarea name="description" rows="4" maxlength="600" placeholder="Надёжные LiFePO4 элементы с ресурсом свыше 6000 циклов..." required><?= h($editEquipment['description']) ?></textarea>
+          </label>
+          <label class="checkbox"><input type="checkbox" name="visible" <?= !empty($editEquipment['visible']) ? 'checked' : '' ?>> Показывать на сайте</label>
+        </fieldset>
+
+        <fieldset class="form-group">
+          <legend>Фото оборудования</legend>
+          <?php if ($editEquipment['image'] !== ''): ?>
+            <div class="photo-current" id="currentMainPhotoBox">
+              <img class="preview" src="/<?= h($editEquipment['image']) ?>" alt="Текущее фото оборудования">
+              <div class="photo-current-meta">
+                <strong>Текущее фото</strong>
+                <label class="checkbox"><input type="checkbox" name="remove_photo" id="removeMainPhoto"> Удалить фото</label>
+              </div>
+            </div>
+          <?php endif; ?>
+          <div class="upload-section">
+            <span class="upload-title">Загрузить новое фото <small>PNG, JPG или WebP до 5 МБ</small></span>
+            <label class="dropzone" id="mainPhotoZone">
+              <input class="dropzone-input" type="file" name="photo" id="mainPhotoInput" accept="image/jpeg,image/png,image/webp">
+              <span class="dropzone-cta">Нажмите, чтобы выбрать фото, или перетащите файл сюда</span>
+              <span class="dropzone-sub">Для вырезанных PNG-фото выберите «Без обрезки (оригинал)»</span>
+            </label>
+            <p class="upload-error" id="mainPhotoError" role="alert" hidden></p>
+            <div class="upload-preview-single" id="mainPhotoPreview" hidden></div>
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button name="action" value="save_equipment">Сохранить блок</button>
+          <a class="button outline" href="/admindem/?equipment=1">Отмена</a>
+        </div>
+      </form>
+
+      <?php if ($editEquipment['id'] !== ''): ?>
+        <div class="panel panel-gap danger-zone">
+          <form method="post">
+            <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+            <input type="hidden" name="id" value="<?= h($editEquipment['id']) ?>">
+            <button class="secondary" name="action" value="duplicate_equipment">Создать копию блока</button>
+          </form>
+          <details class="confirm-box">
+            <summary class="danger-link">Удалить блок</summary>
+            <form method="post" class="confirm-panel">
+              <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+              <input type="hidden" name="id" value="<?= h($editEquipment['id']) ?>">
+              <input type="hidden" name="revision" value="<?= h($equipRevisionVal) ?>">
+              <p>Удалить блок «<?= h($editEquipment['name']) ?>» без возможности восстановления?</p>
+              <button class="danger" name="action" value="delete_equipment">Да, удалить навсегда</button>
+            </form>
+          </details>
+        </div>
+      <?php endif; ?>
+
+    <?php elseif ($showEquipment): ?>
+      <section class="panel">
+        <div class="section-head">
+          <h2>Бренды и описания оборудования</h2>
+          <a href="/#equipment">Посмотреть на сайте ↗</a>
+        </div>
+        <?php if ($noticeText !== ''): ?><p class="notice" role="status"><?= h($noticeText) ?></p><?php endif; ?>
+        <p class="hint">Здесь редактируется раздел «03 · Оборудование» (инверторы, аккумуляторы, панели — заголовки, описания, характеристики и фото).</p>
+      </section>
+
+      <?php if ($equipmentList === []): ?>
+        <div class="empty-state panel-gap">
+          <p>Блоков оборудования пока нет.</p>
+          <a class="button" href="/admindem/?edit_equipment=new">+ Добавить первый блок</a>
+        </div>
+      <?php else: ?>
+        <ul class="items">
+          <?php $eqTotal = count($equipmentList); foreach ($equipmentList as $pos => $eq): ?>
+            <li class="catalog-card <?= !empty($eq['visible']) ? '' : 'catalog-card--hidden' ?>">
+              <a class="card-photo" href="/admindem/?edit_equipment=<?= h($eq['id']) ?>" aria-label="<?= h('Изменить ' . $eq['name']) ?>">
+                <img src="/<?= h($eq['image'] !== '' ? $eq['image'] : 'assets/logo-mark.svg') ?>" alt="" loading="lazy">
+                <?php if ($eq['chip'] !== ''): ?><span class="photo-badge"><?= h($eq['chip']) ?></span><?php endif; ?>
+              </a>
+              <div class="card-content">
+                <div class="card-top-meta">
+                  <span class="card-category"><?= h($eq['tag'] !== '' ? $eq['tag'] : 'Оборудование') ?></span>
+                  <div class="card-badges">
+                    <span class="visibility <?= !empty($eq['visible']) ? '' : 'hidden-product' ?>"><?= !empty($eq['visible']) ? 'На сайте' : 'Скрыт' ?></span>
+                  </div>
+                </div>
+                <h2><?= h($eq['name']) ?></h2>
+                <p><?= h($eq['description']) ?></p>
+
+                <div class="card-quick-row">
+                  <div class="order-controls">
+                    <form method="post">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($eq['id']) ?>">
+                      <input type="hidden" name="direction" value="up">
+                      <button class="icon-button secondary" name="action" value="move_equipment" aria-label="Переместить выше" <?= $pos === 0 ? 'disabled' : '' ?>>↑</button>
+                    </form>
+                    <form method="post">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($eq['id']) ?>">
+                      <input type="hidden" name="direction" value="down">
+                      <button class="icon-button secondary" name="action" value="move_equipment" aria-label="Переместить ниже" <?= $pos === $eqTotal - 1 ? 'disabled' : '' ?>>↓</button>
+                    </form>
+                  </div>
+                  <form method="post">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                    <input type="hidden" name="id" value="<?= h($eq['id']) ?>">
+                    <button class="secondary compact-btn" name="action" value="toggle_equipment_visible"><?= !empty($eq['visible']) ? 'Скрыть' : 'Показать' ?></button>
+                  </form>
+                  <form method="post">
+                    <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                    <input type="hidden" name="id" value="<?= h($eq['id']) ?>">
+                    <button class="secondary compact-btn" name="action" value="duplicate_equipment">Копия</button>
+                  </form>
+                </div>
+
+                <div class="card-footer-actions">
+                  <a class="button outline" href="/admindem/?edit_equipment=<?= h($eq['id']) ?>">Редактировать</a>
+                  <details class="confirm-box">
+                    <summary class="danger-link">Удалить</summary>
+                    <form method="post" class="confirm-panel">
+                      <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+                      <input type="hidden" name="id" value="<?= h($eq['id']) ?>">
+                      <input type="hidden" name="revision" value="<?= h($equipRevisionVal) ?>">
+                      <p>Удалить «<?= h($eq['name']) ?>»?</p>
+                      <button class="danger" name="action" value="delete_equipment">Да, удалить</button>
+                    </form>
+                  </details>
+                </div>
+              </div>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
+
+    <?php elseif ($showCategories): ?>
       <section class="panel">
         <h2>Категории витрины</h2>
         <?php if ($noticeText !== ''): ?><p class="notice" role="status"><?= h($noticeText) ?></p>

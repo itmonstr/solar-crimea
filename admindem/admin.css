@@ -113,6 +113,8 @@ a { color: #80422b; text-underline-offset: .2em; }
 .card-badges { display: inline-flex; align-items: center; gap: .35rem; }
 .tpl-badge { font-size: .71rem; border-radius: 15px; padding: .18rem .48rem; color: #7a5723; background: #f4ebd8; white-space: nowrap; }
 .tpl-badge--full { color: #2b543a; background: #e8f1eb; }
+.tpl-badge--accent { color: #fff; background: #95482b; font-weight: 600; }
+.kit-admin-note { font-weight: 600; color: #80422b !important; }
 .card-content h2 { font-size: 1.05rem; overflow-wrap: anywhere; }
 .card-content p { margin: 0; color: #625a54; font-size: .88rem; overflow-wrap: anywhere; }
 .card-category { font-size: .78rem; color: #80422b; font-weight: 600; }

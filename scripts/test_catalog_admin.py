@@ -281,12 +281,71 @@ with tempfile.TemporaryDirectory() as temp:
             }, cookie)[0] == 303
             assert len(catalogue()) == base_count
 
+            # ---- Kits CRUD + ordering + photo upload + storefront sync ----
+            sf0 = storefront()
+            assert len(sf0['kits']) == 3 and sf0['kits'][0]['id'] == 'kit_1'
+            _, _, kits_page = request('/admindem/?kits=1', cookie=cookie)
+            assert 'Автономный' in kits_page and 'Оптимальный' in kits_page
+            _, _, kit_new_page = request('/admindem/?edit_kit=new', cookie=cookie)
+            status, headers, _ = request('/admindem/?edit_kit=new', {
+                'action': 'save_kit', 'csrf': csrf, 'revision': token(kit_new_page, 'revision'),
+                'id': '', 'label': 'Комплект / 04', 'badge': 'Новинка', 'highlight': 'on',
+                'power': '10', 'unit': 'кВт', 'name': 'Комфорт 10',
+                'features': 'Deye 10 кВт · 18 панелей NAMKOO 620 Вт · АКБ Dyness 10 кВт·ч',
+                'note': 'От 690 000 ₽ под ключ', 'phase': '3 фазы',
+                'image_note': 'Панели + инвертор + АКБ', 'lead_title': 'Заказ: Комфорт 10',
+                'visible': 'on',
+            }, cookie, photo=b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
+            assert status == 303 and 'edit_kit=' in headers['Location']
+            new_kit_id = re.search(r'edit_kit=([^&]+)', headers['Location']).group(1)
+            sf_kits = storefront()['kits']
+            assert len(sf_kits) == 4 and sf_kits[-1]['name'] == 'Комфорт 10' and sf_kits[-1]['highlight'] is True
+            kit_img_file = private / 'catalog-images' / sf_kits[-1]['image'].split('image=')[1]
+            assert kit_img_file.is_file()
+
+            # Move kit up, hide, show, duplicate, delete + verify image cleanup
+            assert request('/admindem/?kits=1', {'action': 'move_kit', 'csrf': csrf, 'id': new_kit_id, 'direction': 'up'}, cookie)[0] == 303
+            assert storefront()['kits'][2]['id'] == new_kit_id
+            assert request('/admindem/?kits=1', {'action': 'toggle_kit_visible', 'csrf': csrf, 'id': new_kit_id}, cookie)[0] == 303
+            assert len(storefront()['kits']) == 3
+            assert request('/admindem/?kits=1', {'action': 'toggle_kit_visible', 'csrf': csrf, 'id': new_kit_id}, cookie)[0] == 303
+            assert len(storefront()['kits']) == 4
+            status, headers, _ = request('/admindem/?kits=1', {'action': 'duplicate_kit', 'csrf': csrf, 'id': new_kit_id}, cookie)
+            assert status == 303 and 'edit_kit=' in headers['Location']
+            dup_kit_id = re.search(r'edit_kit=([^&]+)', headers['Location']).group(1)
+            _, _, kits_page = request('/admindem/?kits=1', cookie=cookie)
+            assert request('/admindem/?kits=1', {'action': 'delete_kit', 'csrf': csrf, 'id': new_kit_id, 'revision': token(kits_page, 'revision')}, cookie)[0] == 303
+            assert kit_img_file.is_file()  # still referenced by duplicate
+            _, _, kits_page = request('/admindem/?kits=1', cookie=cookie)
+            assert request('/admindem/?kits=1', {'action': 'delete_kit', 'csrf': csrf, 'id': dup_kit_id, 'revision': token(kits_page, 'revision')}, cookie)[0] == 303
+            assert not kit_img_file.exists() and len(storefront()['kits']) == 3
+
+            # ---- Equipment CRUD + ordering + photo upload + storefront sync ----
+            assert len(sf0['equipment']) == 3 and sf0['equipment'][0]['id'] == 'equip_deye'
+            _, _, eq_page = request('/admindem/?equipment=1', cookie=cookie)
+            assert 'Гибридные инверторы Deye' in eq_page and 'Аккумуляторы Dyness' in eq_page
+            _, _, eq_edit = request('/admindem/?edit_equipment=equip_dyness', cookie=cookie)
+            assert request('/admindem/?edit_equipment=equip_dyness', {
+                'action': 'save_equipment', 'csrf': csrf, 'revision': token(eq_edit, 'revision'),
+                'id': 'equip_dyness', 'tag': 'Накопители LiFePO4',
+                'name': 'Аккумуляторы Dyness Pro',
+                'description': 'Обновлённое описание накопителей энергии с ресурсом 6000+ циклов.',
+                'chip': '5,12 / 16 кВт·ч', 'visible': 'on',
+            }, cookie)[0] == 303
+            sf_eq = storefront()['equipment']
+            dyness = next(e for e in sf_eq if e['id'] == 'equip_dyness')
+            assert dyness['name'] == 'Аккумуляторы Dyness Pro' and dyness['chip'] == '5,12 / 16 кВт·ч'
+            assert request('/admindem/?equipment=1', {'action': 'move_equipment', 'csrf': csrf, 'id': 'equip_dyness', 'direction': 'up'}, cookie)[0] == 303
+            assert storefront()['equipment'][0]['id'] == 'equip_dyness'
+            assert request('/admindem/?equipment=1', {'action': 'toggle_equipment_visible', 'csrf': csrf, 'id': 'equip_dyness'}, cookie)[0] == 303
+            assert len(storefront()['equipment']) == 2
+
             # Logout disables /admindem/status.php immediately
             assert request('/admindem/', {'action': 'logout', 'csrf': csrf}, cookie)[0] == 303
             st, _, st_body = request('/admindem/status.php', cookie=cookie)
             assert st == 200 and json.loads(st_body) == {'admin': False}
 
-            print('PASS: all Section 1 catalog admin features verified')
+            print('PASS: all catalog, kits, and equipment admin features verified')
         finally:
             server.terminate()
             server.wait(timeout=5)

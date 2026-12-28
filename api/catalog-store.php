@@ -158,15 +158,25 @@ function catalogCollectItemImages(array $item): array
     return $images;
 }
 
-function catalogCleanupUnusedImages(array $candidates, array $items): void
+function catalogCleanupUnusedImages(array $candidates, ?array $catalogItems = null, ?array $kitItems = null, ?array $equipmentItems = null): void
 {
     if ($candidates === []) {
         return;
     }
     $inUse = [];
-    foreach ($items as $item) {
+    foreach ($catalogItems ?? catalogRead() as $item) {
         foreach (catalogCollectItemImages($item) as $usedImage) {
             $inUse[$usedImage] = true;
+        }
+    }
+    foreach ($kitItems ?? kitRead() as $kit) {
+        if (is_string($kit['image'] ?? null) && $kit['image'] !== '') {
+            $inUse[$kit['image']] = true;
+        }
+    }
+    foreach ($equipmentItems ?? equipmentRead() as $eq) {
+        if (is_string($eq['image'] ?? null) && $eq['image'] !== '') {
+            $inUse[$eq['image']] = true;
         }
     }
     foreach (array_unique($candidates) as $image) {
@@ -481,5 +491,418 @@ function catalogMoveItem(
         $items[$fromIndex] = $items[$toIndex];
         $items[$toIndex] = $tmp;
         catalogWrite('catalog.json', $items);
+    });
+}
+
+function kitDefaultItems(): array
+{
+    return [
+        [
+            'id' => 'kit_1',
+            'label' => 'Комплект / 01',
+            'badge' => 'Под ключ',
+            'highlight' => false,
+            'power' => '6',
+            'unit' => 'кВт',
+            'name' => 'Автономный',
+            'features' => 'Deye 6 кВт · 8 панелей Jinko 640W · АКБ Dyness 100 А·ч · защита и монтаж',
+            'note' => '',
+            'phase' => '1 фаза',
+            'image' => 'assets/img/kit_1.png',
+            'image_note' => 'Панели + инвертор + аккумулятор',
+            'lead_title' => 'Заказ: Комплект №1 (6 кВт)',
+            'visible' => true,
+        ],
+        [
+            'id' => 'kit_2',
+            'label' => 'Комплект / 02',
+            'badge' => 'Хит продаж',
+            'highlight' => true,
+            'power' => '8',
+            'unit' => 'кВт',
+            'name' => 'Оптимальный',
+            'features' => 'Deye 8 кВт · 16 панелей Jinko 640W · АКБ Dyness 314 А·ч · крепёж и Wi-Fi',
+            'note' => 'Экономия до 180 000 ₽ / год',
+            'phase' => '1 фаза',
+            'image' => 'assets/img/kit_2.png',
+            'image_note' => 'Панели + инвертор + аккумулятор',
+            'lead_title' => 'Заказ: Комплект №2 (8 кВт)',
+            'visible' => true,
+        ],
+        [
+            'id' => 'kit_3',
+            'label' => 'Комплект / 03',
+            'badge' => 'Под ключ',
+            'highlight' => false,
+            'power' => '15',
+            'unit' => 'кВт',
+            'name' => 'Премиум 3 фазы',
+            'features' => 'Deye 15 кВт · 24 панели Jinko 640W · блок Dyness 314 А·ч · трёхфазная защита',
+            'note' => '',
+            'phase' => '3 фазы',
+            'image' => 'assets/img/kit_3.png',
+            'image_note' => 'Панели + инвертор + аккумулятор',
+            'lead_title' => 'Заказ: Комплект №3 (15 кВт)',
+            'visible' => true,
+        ],
+    ];
+}
+
+function kitNormalizeItem(array $item): array
+{
+    return [
+        'id' => (string) ($item['id'] ?? ''),
+        'label' => (string) ($item['label'] ?? ''),
+        'badge' => (string) ($item['badge'] ?? ''),
+        'highlight' => !empty($item['highlight']),
+        'power' => (string) ($item['power'] ?? ''),
+        'unit' => (string) ($item['unit'] ?? 'кВт'),
+        'name' => (string) ($item['name'] ?? ''),
+        'features' => (string) ($item['features'] ?? ''),
+        'note' => (string) ($item['note'] ?? ''),
+        'phase' => (string) ($item['phase'] ?? ''),
+        'image' => (string) ($item['image'] ?? ''),
+        'image_note' => (string) ($item['image_note'] ?? ''),
+        'lead_title' => (string) ($item['lead_title'] ?? ''),
+        'visible' => !empty($item['visible']),
+    ];
+}
+
+function kitRead(): array
+{
+    $path = catalogDirectory() . '/kits.json';
+    if (!is_file($path)) {
+        return array_values(array_map('kitNormalizeItem', kitDefaultItems()));
+    }
+    $raw = file_get_contents($path);
+    $items = $raw === false ? null : json_decode($raw, true);
+    if (!is_array($items)) {
+        throw new RuntimeException('Комплекты недоступны.');
+    }
+    return array_values(array_map('kitNormalizeItem', array_filter($items, 'is_array')));
+}
+
+function kitRevision(array $items): string
+{
+    return hash('sha256', (string) json_encode($items));
+}
+
+function kitSave(array $item, string $revision): void
+{
+    $normalized = kitNormalizeItem($item);
+    catalogWithLock(static function () use ($normalized, $revision): void {
+        $items = kitRead();
+        if (!hash_equals(kitRevision($items), $revision)) {
+            throw new RuntimeException('Комплекты уже обновили. Откройте карточку заново.');
+        }
+        $found = false;
+        $oldImage = '';
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $normalized['id']) {
+                $oldImage = (string) ($existing['image'] ?? '');
+                $items[$index] = $normalized;
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $items[] = $normalized;
+        }
+        catalogWrite('kits.json', $items);
+        if ($oldImage !== '' && $oldImage !== $normalized['image']) {
+            catalogCleanupUnusedImages([$oldImage], null, $items, null);
+        }
+    });
+}
+
+function kitDelete(string $id, string $revision): void
+{
+    catalogWithLock(static function () use ($id, $revision): void {
+        $items = kitRead();
+        if ($revision !== '' && !hash_equals(kitRevision($items), $revision)) {
+            throw new RuntimeException('Комплекты уже обновили. Обновите страницу и повторите удаление.');
+        }
+        $removedImage = '';
+        $next = [];
+        $found = false;
+        foreach ($items as $existing) {
+            if ($existing['id'] === $id) {
+                $found = true;
+                $removedImage = (string) ($existing['image'] ?? '');
+                continue;
+            }
+            $next[] = $existing;
+        }
+        if (!$found) {
+            throw new RuntimeException('Комплект не найден.');
+        }
+        catalogWrite('kits.json', $next);
+        if ($removedImage !== '') {
+            catalogCleanupUnusedImages([$removedImage], null, $next, null);
+        }
+    });
+}
+
+function kitDuplicate(string $id): string
+{
+    return catalogWithLock(static function () use ($id): string {
+        $items = kitRead();
+        $sourceIndex = null;
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $sourceIndex = $index;
+                break;
+            }
+        }
+        if ($sourceIndex === null) {
+            throw new RuntimeException('Комплект не найден.');
+        }
+        $copy = $items[$sourceIndex];
+        $newId = 'kit_' . bin2hex(random_bytes(8));
+        $suffix = ' (копия)';
+        $baseName = trim((string) ($copy['name'] ?? 'Комплект'));
+        if (mb_strlen($baseName . $suffix, 'UTF-8') > 80) {
+            $baseName = rtrim(mb_substr($baseName, 0, 80 - mb_strlen($suffix, 'UTF-8'), 'UTF-8'));
+        }
+        $copy['id'] = $newId;
+        $copy['name'] = $baseName . $suffix;
+        $copy['highlight'] = false;
+        $copy['visible'] = false;
+        array_splice($items, $sourceIndex + 1, 0, [$copy]);
+        catalogWrite('kits.json', $items);
+        return $newId;
+    });
+}
+
+function kitToggleVisible(string $id): bool
+{
+    return catalogWithLock(static function () use ($id): bool {
+        $items = kitRead();
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $visible = empty($existing['visible']);
+                $items[$index]['visible'] = $visible;
+                catalogWrite('kits.json', $items);
+                return $visible;
+            }
+        }
+        throw new RuntimeException('Комплект не найден.');
+    });
+}
+
+function kitMoveItem(string $id, string $direction): void
+{
+    catalogWithLock(static function () use ($id, $direction): void {
+        $items = kitRead();
+        $pos = null;
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $pos = $index;
+                break;
+            }
+        }
+        if ($pos === null) {
+            throw new RuntimeException('Комплект не найден.');
+        }
+        $target = $direction === 'up' ? $pos - 1 : $pos + 1;
+        if ($target < 0 || $target >= count($items)) {
+            return;
+        }
+        $tmp = $items[$pos];
+        $items[$pos] = $items[$target];
+        $items[$target] = $tmp;
+        catalogWrite('kits.json', $items);
+    });
+}
+
+function equipmentDefaultItems(): array
+{
+    return [
+        [
+            'id' => 'equip_deye',
+            'tag' => 'Инверторные системы · топ-1 в мире',
+            'name' => 'Гибридные инверторы Deye',
+            'description' => 'Мгновенное переключение 4 мс, сенсорный экран, поддержка генераторов, параллельное подключение до 16 устройств.',
+            'chip' => '6 / 8 / 15 кВт · 1 и 3 фазы',
+            'image' => 'assets/img/equip_inverter.png',
+            'visible' => true,
+        ],
+        [
+            'id' => 'equip_dyness',
+            'tag' => 'Накопители энергии',
+            'name' => 'Аккумуляторы Dyness',
+            'description' => 'Надёжные LiFePO4 элементы с ресурсом свыше 6000 циклов. Высокая термическая безопасность и модульность.',
+            'chip' => '100 А·ч / 314 А·ч',
+            'image' => 'assets/img/equip_battery.png',
+            'visible' => true,
+        ],
+        [
+            'id' => 'equip_jinko',
+            'tag' => 'Фотомодули TOPCon',
+            'name' => 'Панели Jinko Tiger Neo',
+            'description' => 'Монокристаллические N-Type модули с КПД 22,5%. Отличная выработка в жару и при рассеянном свете.',
+            'chip' => '640 Вт (TOPCon)',
+            'image' => 'assets/img/equip_panels.png',
+            'visible' => true,
+        ],
+    ];
+}
+
+function equipmentNormalizeItem(array $item): array
+{
+    return [
+        'id' => (string) ($item['id'] ?? ''),
+        'tag' => (string) ($item['tag'] ?? ''),
+        'name' => (string) ($item['name'] ?? ''),
+        'description' => (string) ($item['description'] ?? ''),
+        'chip' => (string) ($item['chip'] ?? ''),
+        'image' => (string) ($item['image'] ?? ''),
+        'visible' => !empty($item['visible']),
+    ];
+}
+
+function equipmentRead(): array
+{
+    $path = catalogDirectory() . '/equipment.json';
+    if (!is_file($path)) {
+        return array_values(array_map('equipmentNormalizeItem', equipmentDefaultItems()));
+    }
+    $raw = file_get_contents($path);
+    $items = $raw === false ? null : json_decode($raw, true);
+    if (!is_array($items)) {
+        throw new RuntimeException('Блоки оборудования недоступны.');
+    }
+    return array_values(array_map('equipmentNormalizeItem', array_filter($items, 'is_array')));
+}
+
+function equipmentRevision(array $items): string
+{
+    return hash('sha256', (string) json_encode($items));
+}
+
+function equipmentSave(array $item, string $revision): void
+{
+    $normalized = equipmentNormalizeItem($item);
+    catalogWithLock(static function () use ($normalized, $revision): void {
+        $items = equipmentRead();
+        if (!hash_equals(equipmentRevision($items), $revision)) {
+            throw new RuntimeException('Раздел оборудования уже обновили. Откройте карточку заново.');
+        }
+        $found = false;
+        $oldImage = '';
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $normalized['id']) {
+                $oldImage = (string) ($existing['image'] ?? '');
+                $items[$index] = $normalized;
+                $found = true;
+                break;
+            }
+        }
+        if (!$found) {
+            $items[] = $normalized;
+        }
+        catalogWrite('equipment.json', $items);
+        if ($oldImage !== '' && $oldImage !== $normalized['image']) {
+            catalogCleanupUnusedImages([$oldImage], null, null, $items);
+        }
+    });
+}
+
+function equipmentDelete(string $id, string $revision): void
+{
+    catalogWithLock(static function () use ($id, $revision): void {
+        $items = equipmentRead();
+        if ($revision !== '' && !hash_equals(equipmentRevision($items), $revision)) {
+            throw new RuntimeException('Раздел оборудования уже обновили. Обновите страницу и повторите удаление.');
+        }
+        $removedImage = '';
+        $next = [];
+        $found = false;
+        foreach ($items as $existing) {
+            if ($existing['id'] === $id) {
+                $found = true;
+                $removedImage = (string) ($existing['image'] ?? '');
+                continue;
+            }
+            $next[] = $existing;
+        }
+        if (!$found) {
+            throw new RuntimeException('Блок оборудования не найден.');
+        }
+        catalogWrite('equipment.json', $next);
+        if ($removedImage !== '') {
+            catalogCleanupUnusedImages([$removedImage], null, null, $next);
+        }
+    });
+}
+
+function equipmentDuplicate(string $id): string
+{
+    return catalogWithLock(static function () use ($id): string {
+        $items = equipmentRead();
+        $sourceIndex = null;
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $sourceIndex = $index;
+                break;
+            }
+        }
+        if ($sourceIndex === null) {
+            throw new RuntimeException('Блок оборудования не найден.');
+        }
+        $copy = $items[$sourceIndex];
+        $newId = 'equip_' . bin2hex(random_bytes(8));
+        $suffix = ' (копия)';
+        $baseName = trim((string) ($copy['name'] ?? 'Оборудование'));
+        if (mb_strlen($baseName . $suffix, 'UTF-8') > 100) {
+            $baseName = rtrim(mb_substr($baseName, 0, 100 - mb_strlen($suffix, 'UTF-8'), 'UTF-8'));
+        }
+        $copy['id'] = $newId;
+        $copy['name'] = $baseName . $suffix;
+        $copy['visible'] = false;
+        array_splice($items, $sourceIndex + 1, 0, [$copy]);
+        catalogWrite('equipment.json', $items);
+        return $newId;
+    });
+}
+
+function equipmentToggleVisible(string $id): bool
+{
+    return catalogWithLock(static function () use ($id): bool {
+        $items = equipmentRead();
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $visible = empty($existing['visible']);
+                $items[$index]['visible'] = $visible;
+                catalogWrite('equipment.json', $items);
+                return $visible;
+            }
+        }
+        throw new RuntimeException('Блок оборудования не найден.');
+    });
+}
+
+function equipmentMoveItem(string $id, string $direction): void
+{
+    catalogWithLock(static function () use ($id, $direction): void {
+        $items = equipmentRead();
+        $pos = null;
+        foreach ($items as $index => $existing) {
+            if ($existing['id'] === $id) {
+                $pos = $index;
+                break;
+            }
+        }
+        if ($pos === null) {
+            throw new RuntimeException('Блок оборудования не найден.');
+        }
+        $target = $direction === 'up' ? $pos - 1 : $pos + 1;
+        if ($target < 0 || $target >= count($items)) {
+            return;
+        }
+        $tmp = $items[$pos];
+        $items[$pos] = $items[$target];
+        $items[$target] = $tmp;
+        catalogWrite('equipment.json', $items);
     });
 }

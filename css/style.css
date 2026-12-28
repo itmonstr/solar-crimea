@@ -669,6 +669,9 @@ body.has-admin-bar { padding-top: 38px; }
 body.has-admin-bar .header { top: 38px; }
 .product-admin-edit { position: absolute; top: 10px; right: 10px; z-index: 3; padding: 4px 9px; border-radius: 6px; background: rgba(30,29,28,.86); color: #fff; font-size: .72rem; font-weight: 600; letter-spacing: .01em; transition: background .15s; }
 .product-admin-edit:hover { background: var(--accent-dark); }
+#kits .menu-row, #equipment .zig-row { position: relative; }
+.kit-admin-edit { top: 64px; right: 14px; }
+.equip-admin-edit { top: 14px; right: 14px; }
 .product-detail-admin-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; font-size: .82rem; font-weight: 600; color: var(--accent-dark); text-decoration: underline; text-underline-offset: .22em; }
 .product-detail-admin-link[hidden] { display: none; }
 @media (max-width: 640px) {

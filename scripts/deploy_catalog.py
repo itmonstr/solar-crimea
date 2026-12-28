@@ -44,11 +44,17 @@ with ftplib.FTP_TLS(timeout=25) as ftp:
     ftp.prot_p()
 
     old_js = read(root + 'js/main.js')
+    new_js = Path('js/main.js').read_bytes()
+
+    rail_start = b'function initMobileKitRail() {'
+    rail_end = b'function initDepthEffects() {'
+    new_rail = new_js[new_js.index(rail_start):new_js.index(rail_end)]
+    merged_js = old_js[:old_js.index(rail_start)] + new_rail + old_js[old_js.index(rail_end):]
+
     start = re.compile(rb'(?:async )?function initCatalog\(\) \{')
     end = b'/* ============================ 9. FAQ'
-    new_js = Path('js/main.js').read_bytes()
     catalog = new_js[start.search(new_js).start():new_js.index(end)]
-    merged_js = old_js[:start.search(old_js).start()] + catalog + old_js[old_js.index(end):]
+    merged_js = merged_js[:start.search(merged_js).start()] + catalog + merged_js[merged_js.index(end):]
 
     js_pattern = re.compile(rb'js/main\.js(?:\?v=[^"\s]+)?')
     css_pattern = re.compile(rb'css/style\.css(?:\?v=[^"\s]+)?')
@@ -60,9 +66,9 @@ with ftplib.FTP_TLS(timeout=25) as ftp:
             if path != 'test/index.html' or not str(error).startswith('550'):
                 raise
             continue
-        page, js_count = js_pattern.subn(b'js/main.js?v=catalog-admin-6', page)
+        page, js_count = js_pattern.subn(b'js/main.js?v=catalog-admin-7', page)
         assert js_count == 1
-        page, css_count = css_pattern.subn(b'css/style.css?v=catalog-cards-6', page)
+        page, css_count = css_pattern.subn(b'css/style.css?v=catalog-cards-7', page)
         assert css_count == 1
         pages[path] = page
 
@@ -107,7 +113,15 @@ with ftplib.FTP_TLS(timeout=25) as ftp:
         storefront = json.load(response)
         items = storefront['products']
         assert isinstance(items, list) and all('description' in item for item in items)
-        print('Live catalog items:', len(items), 'categories:', len(storefront['categories']), flush=True)
+        assert isinstance(storefront.get('kits'), list) and len(storefront['kits']) >= 1
+        assert isinstance(storefront.get('equipment'), list) and len(storefront['equipment']) >= 1
+        print(
+            'Live storefront:', len(items), 'products,',
+            len(storefront['categories']), 'categories,',
+            len(storefront['kits']), 'kits,',
+            len(storefront['equipment']), 'equipment',
+            flush=True,
+        )
     with urlopen('https://sundem.ru/admindem/', timeout=16) as response:
         assert 'Управление каталогом' in response.read().decode()
         assert 'secure' in response.headers.get('Set-Cookie', '').lower()

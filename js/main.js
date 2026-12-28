@@ -84,7 +84,6 @@ function initHeroVideo() {
 function initMobileKitRail() {
   const rail = document.querySelector('#kits .menu');
   if (!rail) return;
-  const cards = [...rail.children];
   const controls = document.createElement('div');
   controls.className = 'mobile-rail-nav';
   controls.innerHTML = '<span>Выберите мощность <span class="rail-count">01 / 03</span></span><div><button type="button" aria-label="Предыдущий комплект">←</button><button type="button" aria-label="Следующий комплект">→</button></div>';
@@ -93,18 +92,31 @@ function initMobileKitRail() {
   rail.setAttribute('aria-label', 'Готовые комплекты: прокрутите, чтобы сравнить');
   const [prev, next] = controls.querySelectorAll('button');
   const count = controls.querySelector('.rail-count');
+  const getCards = () => [...rail.children];
   const update = () => {
+    const cards = getCards();
+    if (!cards.length) {
+      controls.hidden = true;
+      return;
+    }
+    controls.hidden = false;
+    const step = (cards[0].offsetWidth || 280) + 14;
     const position = Math.max(0, rail.scrollLeft);
     const end = Math.max(0, rail.scrollWidth - rail.clientWidth);
-    const index = end - position < 3 ? cards.length - 1 : Math.min(cards.length - 1, Math.round(position / (cards[0].offsetWidth + 14)));
+    const index = end - position < 3 ? cards.length - 1 : Math.min(cards.length - 1, Math.round(position / step));
     count.textContent = `${String(index + 1).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
     prev.disabled = position < 3;
     next.disabled = end - position < 3;
   };
-  const move = direction => rail.scrollBy({ left: direction * (cards[0].offsetWidth + 14), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  const move = direction => {
+    const cards = getCards();
+    if (!cards.length) return;
+    rail.scrollBy({ left: direction * ((cards[0].offsetWidth || 280) + 14), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  };
   prev.addEventListener('click', () => move(-1));
   next.addEventListener('click', () => move(1));
   rail.addEventListener('scroll', update, { passive: true });
+  rail.addEventListener('kits:updated', update);
   window.addEventListener('resize', update, { passive: true });
   rail.addEventListener('keydown', event => {
     if (event.target !== rail || !window.matchMedia('(max-width: 600px)').matches) return;
@@ -383,13 +395,164 @@ async function initCatalog() {
     return [line.slice(0, idx).trim(), line.slice(idx + 1).trim()];
   }).filter(([label, value]) => label || value);
 
+  const bindTilt = surface => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const pointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    surface.addEventListener('pointermove', event => {
+      if (motion.matches || !pointer.matches) return;
+      const bounds = surface.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) / bounds.width - .5;
+      const y = (event.clientY - bounds.top) / bounds.height - .5;
+      surface.style.setProperty('--tilt-x', `${-y * 5}deg`);
+      surface.style.setProperty('--tilt-y', `${x * 7}deg`);
+    }, { passive: true });
+    surface.addEventListener('pointerleave', () => {
+      surface.style.removeProperty('--tilt-x');
+      surface.style.removeProperty('--tilt-y');
+    });
+  };
+
+  const renderKits = kits => {
+    const rail = document.querySelector('#kits .menu');
+    if (!rail || !Array.isArray(kits)) return;
+    const nodes = kits.map((kit, idx) => {
+      const article = document.createElement('article');
+      article.className = kit.highlight ? 'menu-row menu-row--hl' : 'menu-row';
+      if (kit.id) article.dataset.kitId = kit.id;
+
+      const top = document.createElement('div');
+      top.className = 'kit-card-top';
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = kit.label || `Комплект / ${String(idx + 1).padStart(2, '0')}`;
+      const badgeSpan = document.createElement('span');
+      if (kit.highlight) badgeSpan.className = 'menu-flag';
+      badgeSpan.textContent = kit.badge || (kit.highlight ? 'Хит продаж' : 'Под ключ');
+      top.append(labelSpan, badgeSpan);
+
+      const visual = document.createElement('figure');
+      visual.className = 'kit-visual';
+      visual.setAttribute('data-depth', '');
+      const img = document.createElement('img');
+      img.className = 'menu-thumb';
+      img.src = resolveImage(kit.image);
+      img.alt = kit.name ? `${kit.name} — комплект ${kit.power || ''} ${kit.unit || 'кВт'}`.trim() : 'Солнечный комплект';
+      img.loading = 'lazy';
+      visual.append(img);
+      if (kit.image_note) {
+        const imgNote = document.createElement('span');
+        imgNote.className = 'kit-image-note';
+        imgNote.textContent = kit.image_note;
+        visual.append(imgNote);
+      }
+      bindTilt(visual);
+
+      const content = document.createElement('div');
+      content.className = 'kit-card-content';
+      const power = document.createElement('div');
+      power.className = 'menu-power';
+      const powerNum = document.createElement('span');
+      powerNum.className = 'power-number';
+      powerNum.textContent = kit.power || '';
+      const powerUnit = document.createElement('span');
+      powerUnit.className = 'power-unit';
+      powerUnit.textContent = kit.unit || 'кВт';
+      power.append(powerNum, powerUnit);
+
+      const body = document.createElement('div');
+      body.className = 'menu-body';
+      const title = document.createElement('h3');
+      title.className = 'menu-name';
+      title.textContent = kit.name || '';
+      const features = document.createElement('p');
+      features.className = 'menu-features';
+      features.textContent = kit.features || '';
+      body.append(title, features);
+      if (kit.note) {
+        const note = document.createElement('p');
+        note.className = 'menu-note';
+        note.textContent = kit.note;
+        body.append(note);
+      }
+
+      const bottom = document.createElement('div');
+      bottom.className = 'kit-card-bottom';
+      const phase = document.createElement('span');
+      phase.className = 'kit-phase';
+      phase.textContent = kit.phase || '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = kit.highlight ? 'btn btn-primary open-lead-modal' : 'btn btn-outline open-lead-modal';
+      const leadTitle = kit.lead_title || `Заказ: ${kit.name || 'Комплект'} (${kit.power || ''} ${kit.unit || 'кВт'})`.trim();
+      btn.dataset.title = leadTitle;
+      btn.innerHTML = 'Подробнее <span aria-hidden="true">↗</span>';
+      btn.addEventListener('click', () => openLeadModal(leadTitle));
+      bottom.append(phase, btn);
+
+      content.append(power, body, bottom);
+      article.append(top, visual, content);
+      return article;
+    });
+    rail.replaceChildren(...nodes);
+    rail.dispatchEvent(new Event('kits:updated'));
+    const railCount = document.querySelector('#kits .rail-count');
+    if (railCount && nodes.length) {
+      railCount.textContent = `01 / ${String(nodes.length).padStart(2, '0')}`;
+    }
+  };
+
+  const renderEquipment = equipmentList => {
+    const zig = document.querySelector('#equipment .zig');
+    if (!zig || !Array.isArray(equipmentList)) return;
+    const nodes = equipmentList.map((eq, idx) => {
+      const row = document.createElement('div');
+      const isRev = idx % 2 === 1;
+      row.className = isRev ? 'zig-row zig-row--rev' : 'zig-row';
+      if (eq.id) row.dataset.equipId = eq.id;
+
+      const media = document.createElement('div');
+      media.className = 'zig-media';
+      const img = document.createElement('img');
+      img.src = resolveImage(eq.image);
+      img.alt = eq.name || 'Оборудование';
+      img.loading = 'lazy';
+      media.append(img);
+
+      const body = document.createElement('div');
+      body.className = 'zig-body';
+      if (eq.tag) {
+        const tag = document.createElement('span');
+        tag.className = 'zig-tag';
+        tag.textContent = eq.tag;
+        body.append(tag);
+      }
+      const h3 = document.createElement('h3');
+      h3.textContent = eq.name || '';
+      const p = document.createElement('p');
+      p.textContent = eq.description || '';
+      body.append(h3, p);
+      if (eq.chip) {
+        const chip = document.createElement('span');
+        chip.className = 'zig-chip';
+        chip.textContent = eq.chip;
+        body.append(chip);
+      }
+
+      if (isRev) row.append(body, media);
+      else row.append(media, body);
+      return row;
+    });
+    zig.replaceChildren(...nodes);
+  };
+
   try {
     const response = await fetch(new URL('api/catalog.php?view=storefront', catalogueOrigin), { cache: 'no-store' });
     if (!response.ok) throw new Error('Catalog unavailable');
-    const { products, categories } = await response.json();
+    const { products, categories, kits, equipment } = await response.json();
     if (!categories || !Array.isArray(products) || !products.every(item => item && typeof item.name === 'string')) {
       throw new Error('Invalid catalog');
     }
+    if (Array.isArray(kits)) renderKits(kits);
+    if (Array.isArray(equipment)) renderEquipment(equipment);
     const rows = products.map(item => {
       const card = document.createElement('div');
       card.className = 'product-row';
@@ -760,6 +923,8 @@ function initAdminAccess(cards) {
         '  <span class="admin-bar-brand"><i aria-hidden="true"></i>ДЭМ · Администрирование</span>',
         '  <nav class="admin-bar-nav" aria-label="Быстрый переход в админку">',
         '    <a href="/admindem/">Все товары</a>',
+        '    <a href="/admindem/?kits=1">Комплекты</a>',
+        '    <a href="/admindem/?equipment=1">Оборудование</a>',
         '    <a href="/admindem/?edit=new" class="admin-bar-primary">+ Добавить товар</a>',
         '    <a href="/admindem/?prices=1">Цены</a>',
         '    <a href="/admindem/?categories=1">Категории</a>',
@@ -791,7 +956,7 @@ function initAdminAccess(cards) {
       try { initiallyCollapsed = sessionStorage.getItem('dem_admin_bar_collapsed') === '1'; } catch {}
       setCollapsed(initiallyCollapsed);
 
-      // Кнопки «✎ Изменить» прямо на карточках каталога
+      // Кнопки «✎ Изменить» прямо на карточках каталога, комплектах и оборудовании
       cards.forEach(card => {
         if (!card.dataset.id || card.querySelector('.product-admin-edit')) return;
         const link = document.createElement('a');
@@ -800,6 +965,24 @@ function initAdminAccess(cards) {
         link.textContent = '✎ Изменить';
         link.setAttribute('aria-label', `Редактировать товар в админке`);
         card.appendChild(link);
+      });
+      document.querySelectorAll('#kits .menu-row[data-kit-id]').forEach(card => {
+        if (card.querySelector('.kit-admin-edit')) return;
+        const link = document.createElement('a');
+        link.className = 'product-admin-edit kit-admin-edit';
+        link.href = `/admindem/?edit_kit=${encodeURIComponent(card.dataset.kitId)}`;
+        link.textContent = '✎ Изменить комплект';
+        link.setAttribute('aria-label', 'Редактировать комплект в админке');
+        card.appendChild(link);
+      });
+      document.querySelectorAll('#equipment .zig-row[data-equip-id]').forEach(row => {
+        if (row.querySelector('.equip-admin-edit')) return;
+        const link = document.createElement('a');
+        link.className = 'product-admin-edit equip-admin-edit';
+        link.href = `/admindem/?edit_equipment=${encodeURIComponent(row.dataset.equipId)}`;
+        link.textContent = '✎ Изменить описание';
+        link.setAttribute('aria-label', 'Редактировать блок оборудования в админке');
+        row.appendChild(link);
       });
     })
     .catch(() => {});

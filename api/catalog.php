@@ -32,7 +32,22 @@ try {
     $items = array_values(array_filter(catalogRead(), static function (array $item): bool {
         return $item['visible'];
     }));
-    $data = ($_GET['view'] ?? '') === 'storefront' ? ['categories' => catalogGroups(), 'products' => $items] : $items;
+    if (($_GET['view'] ?? '') === 'storefront') {
+        $visibleKits = array_values(array_filter(kitRead(), static function (array $item): bool {
+            return !empty($item['visible']);
+        }));
+        $visibleEquipment = array_values(array_filter(equipmentRead(), static function (array $item): bool {
+            return !empty($item['visible']);
+        }));
+        $data = [
+            'categories' => catalogGroups(),
+            'products' => $items,
+            'kits' => $visibleKits,
+            'equipment' => $visibleEquipment,
+        ];
+    } else {
+        $data = $items;
+    }
     echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 } catch (RuntimeException $error) {
     http_response_code(503);
